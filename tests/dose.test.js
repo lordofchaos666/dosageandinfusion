@@ -229,7 +229,11 @@ test('formulary entries are complete and approvals name a source', () => {
   const { FORMULARY, VERIFIED } = loadApp();
   const names = FORMULARY.map(d => d[0]);
   assert.equal(new Set(names).size, names.length, 'duplicate drug');
-  for (const d of FORMULARY) assert.ok(d.length === 7 && d.every(x => x.trim()), d[0]);
+  for (const d of FORMULARY) {
+    assert.ok(d.length === 10 && d.every(x => x.trim()), d[0]);
+    // a book page for every dose, or a plain statement that none was found
+    assert.ok(/ed\. (p\d|card)/.test(d[7] + d[8]) || d[9].startsWith('DOSE NEEDED'), `${d[0]} has no source page`);
+  }
   for (const [name, v] of Object.entries(VERIFIED)) {
     assert.ok(names.includes(name), `${name} is not in the formulary`);
     assert.ok(v.source && v.reviewer, `${name} needs a source and reviewer`);
