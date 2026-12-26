@@ -256,3 +256,14 @@ test('vancomycin and meropenem use the lower Meharban Singh dose in both tabs', 
   assert.ok(HTML.includes('<b>Children:</b> 40 mg/kg/day div q6h IV (10 mg/kg/dose)'));
   assert.ok(HTML.includes('<b>Neonatal sepsis:</b> 20 mg/kg q12h IV'));
 });
+
+test('emergency doses the reviewer chose are the ones shown', () => {
+  const { FORMULARY, VERIFIED } = loadApp();
+  const row = n => FORMULARY.find(d => d[0] === n);
+  assert.equal(Object.keys(VERIFIED).length, 44);
+  assert.match(row('Dextrose 10% (bolus)')[3], /^IV 2 mL\/kg of 10% dextrose/);
+  assert.match(row('Rocuronium')[4], /Infant IV 0\.5 mg\/kg\. 3 mo–14 y: 0\.6 mg\/kg/);
+  assert.match(row('Adrenaline (cardiac arrest)')[4], /IV\/IO 0\.01 mg\/kg \(0\.1 mL\/kg of 0\.1 mg\/mL\)/);
+  assert.match(row('Vasopressin (infusion)')[4], /0\.00017–0\.002 units\/kg\/min/);
+  assert.ok(HTML.includes('Naloxone: full reversal 0.1 mg/kg (max 2 mg)'));
+});
