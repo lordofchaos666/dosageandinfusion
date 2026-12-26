@@ -2,7 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<!-- App is fully self-contained: block all network access and external code -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <title>Pediatric NICU/PICU Calculator</title>
 <style>
 :root{
@@ -47,7 +50,7 @@ body{display:flex;justify-content:center}
 
 /* Tabs */
 .tabs{background:var(--surf);border-top:1px solid var(--bdr);display:flex;flex-shrink:0;box-shadow:0 -2px 10px rgba(0,0,0,.05)}
-.tab{flex:1;padding:10px 3px;text-align:center;font-weight:600;color:var(--tx3);cursor:pointer;border-top:3px solid transparent;font-size:.73rem;line-height:1.3;transition:color .15s;margin-top:-1px}
+.tab{background:none;border:0;font-family:inherit;flex:1;padding:10px 3px;text-align:center;font-weight:600;color:var(--tx3);cursor:pointer;border-top:3px solid transparent;font-size:.73rem;line-height:1.3;transition:color .15s;margin-top:-1px}
 .tab.active{color:var(--pri2);border-top-color:var(--pri2)}
 
 /* Card */
@@ -163,7 +166,7 @@ input[type=range]{width:100%;margin:6px 0;cursor:pointer;accent-color:var(--pri)
 </div>
 
 <div class="wbar" id="wbar">
-  <label>Patient Weight</label>
+  <label for="wt">Patient Weight</label>
   <div class="wbar-right">
     <input type="number" id="wt" value="" placeholder="?" step="0.1" min="0.1" oninput="recalcAll()">
     <span class="wbar-kg">kg</span>
@@ -180,7 +183,7 @@ input[type=range]{width:100%;margin:6px 0;cursor:pointer;accent-color:var(--pri)
       <div class="frow">
         <label>Select Drug</label>
         <div class="right" style="flex:2">
-          <select id="drug-nicu" style="width:100%;text-align:left" onchange="loadDrug('nicu')"></select>
+          <select id="drug-nicu" aria-label="Select drug" style="width:100%;text-align:left" onchange="loadDrug('nicu')"></select>
         </div>
       </div>
       <div id="info-nicu"></div>
@@ -191,8 +194,8 @@ input[type=range]{width:100%;margin:6px 0;cursor:pointer;accent-color:var(--pri)
     <div class="card">
       <div class="cttl">Target Dose</div>
       <div class="mtoggle">
-        <div class="mbtn on" id="mbtn-nicu-fixed" onclick="setMode('nicu','fixed')">⚖ Fixed Rate (1 mL/hr)</div>
-        <div class="mbtn" id="mbtn-nicu-custom" onclick="setMode('nicu','custom')">🔄 Custom / Reverse</div>
+        <button type="button" class="mbtn on" id="mbtn-nicu-fixed" onclick="setMode('nicu','fixed')">⚖ Fixed Rate (1 mL/hr)</button>
+        <button type="button" class="mbtn" id="mbtn-nicu-custom" onclick="setMode('nicu','custom')">🔄 Custom / Reverse</button>
       </div>
 
       <div id="fixed-nicu">
@@ -201,10 +204,10 @@ input[type=range]{width:100%;margin:6px 0;cursor:pointer;accent-color:var(--pri)
             <div class="dose-big" id="dbig-nicu">—</div>
             <span class="dose-unit" id="dunit-nicu"></span>
           </div>
-          <input type="range" id="slider-nicu" oninput="onSlider('nicu')" style="accent-color:var(--grn)">
+          <input type="range" id="slider-nicu" aria-label="Dose slider" oninput="onSlider('nicu')" style="accent-color:var(--grn)">
           <div class="dose-direct">
             <label>Exact value:</label>
-            <input type="number" class="dose-num" id="dinp-nicu" oninput="onDoseInput('nicu')">
+            <input type="number" class="dose-num" id="dinp-nicu" aria-label="Exact dose" oninput="onDoseInput('nicu')">
             <span id="dunit2-nicu" style="font-size:.78rem;color:var(--tx3)"></span>
           </div>
           <div class="dose-range" id="drange-nicu"></div>
@@ -216,14 +219,14 @@ input[type=range]{width:100%;margin:6px 0;cursor:pointer;accent-color:var(--pri)
           <div class="frow">
             <label>Drug Volume</label>
             <div class="right">
-              <input type="number" id="cvol-nicu" value="1" step="0.5" min="0" max="12" oninput="calc('nicu')">
+              <input type="number" id="cvol-nicu" aria-label="Drug volume in mL" value="1" step="0.5" min="0" max="12" oninput="calc('nicu')">
               <span class="unit">mL</span>
             </div>
           </div>
           <div class="frow">
             <label>Pump Rate</label>
             <div class="right">
-              <input type="number" id="crate-nicu" value="1" step="0.1" min="0" oninput="calc('nicu')">
+              <input type="number" id="crate-nicu" aria-label="Pump rate in mL per hour" value="1" step="0.1" min="0" oninput="calc('nicu')">
               <span class="unit">mL/hr</span>
             </div>
           </div>
@@ -237,7 +240,7 @@ input[type=range]{width:100%;margin:6px 0;cursor:pointer;accent-color:var(--pri)
       </div>
     </div>
 
-    <div class="err-box" id="warn-nicu" style="display:none;margin:0 0 8px"></div>
+    <div class="err-box" id="warn-nicu" role="alert" style="display:none;margin:0 0 8px"></div>
     <div class="recipe grn" id="recipe-nicu">
       <div class="rhd" style="color:var(--grn)">🧪 Preparation — 12 mL Syringe</div>
       <div class="rrow"><span>1. Draw Drug:</span><span class="rval" id="r-drug-nicu">—</span></div>
@@ -256,7 +259,7 @@ input[type=range]{width:100%;margin:6px 0;cursor:pointer;accent-color:var(--pri)
       <div class="frow">
         <label>Select Drug</label>
         <div class="right" style="flex:2">
-          <select id="drug-picu" style="width:100%;text-align:left" onchange="loadDrug('picu')"></select>
+          <select id="drug-picu" aria-label="Select drug" style="width:100%;text-align:left" onchange="loadDrug('picu')"></select>
         </div>
       </div>
       <div id="info-picu"></div>
@@ -266,8 +269,8 @@ input[type=range]{width:100%;margin:6px 0;cursor:pointer;accent-color:var(--pri)
     <div class="card">
       <div class="cttl" style="color:var(--pur)">Target Dose</div>
       <div class="mtoggle">
-        <div class="mbtn on" id="mbtn-picu-fixed" onclick="setMode('picu','fixed')">⚖ Fixed Rate (2 mL/hr)</div>
-        <div class="mbtn" id="mbtn-picu-custom" onclick="setMode('picu','custom')">🔄 Custom / Reverse</div>
+        <button type="button" class="mbtn on" id="mbtn-picu-fixed" onclick="setMode('picu','fixed')">⚖ Fixed Rate (2 mL/hr)</button>
+        <button type="button" class="mbtn" id="mbtn-picu-custom" onclick="setMode('picu','custom')">🔄 Custom / Reverse</button>
       </div>
 
       <div id="fixed-picu">
@@ -276,10 +279,10 @@ input[type=range]{width:100%;margin:6px 0;cursor:pointer;accent-color:var(--pri)
             <div class="dose-big" id="dbig-picu" style="color:var(--pur)">—</div>
             <span class="dose-unit" id="dunit-picu"></span>
           </div>
-          <input type="range" id="slider-picu" oninput="onSlider('picu')" style="accent-color:var(--pur)">
+          <input type="range" id="slider-picu" aria-label="Dose slider" oninput="onSlider('picu')" style="accent-color:var(--pur)">
           <div class="dose-direct">
             <label>Exact value:</label>
-            <input type="number" class="dose-num" id="dinp-picu" oninput="onDoseInput('picu')" style="border-color:var(--pur-b)">
+            <input type="number" class="dose-num" id="dinp-picu" aria-label="Exact dose" oninput="onDoseInput('picu')" style="border-color:var(--pur-b)">
             <span id="dunit2-picu" style="font-size:.78rem;color:var(--tx3)"></span>
           </div>
           <div class="dose-range" id="drange-picu"></div>
@@ -291,14 +294,14 @@ input[type=range]{width:100%;margin:6px 0;cursor:pointer;accent-color:var(--pri)
           <div class="frow">
             <label>Drug Volume</label>
             <div class="right">
-              <input type="number" id="cvol-picu" value="5" step="1" min="0" max="50" oninput="calc('picu')">
+              <input type="number" id="cvol-picu" aria-label="Drug volume in mL" value="5" step="1" min="0" max="50" oninput="calc('picu')">
               <span class="unit">mL</span>
             </div>
           </div>
           <div class="frow">
             <label>Pump Rate</label>
             <div class="right">
-              <input type="number" id="crate-picu" value="2" step="0.1" min="0" oninput="calc('picu')">
+              <input type="number" id="crate-picu" aria-label="Pump rate in mL per hour" value="2" step="0.1" min="0" oninput="calc('picu')">
               <span class="unit">mL/hr</span>
             </div>
           </div>
@@ -312,7 +315,7 @@ input[type=range]{width:100%;margin:6px 0;cursor:pointer;accent-color:var(--pri)
       </div>
     </div>
 
-    <div class="err-box" id="warn-picu" style="display:none;margin:0 0 8px"></div>
+    <div class="err-box" id="warn-picu" role="alert" style="display:none;margin:0 0 8px"></div>
     <div class="recipe pur" id="recipe-picu">
       <div class="rhd" style="color:var(--pur)">🧪 Preparation — 50 mL Syringe</div>
       <div class="rrow"><span>1. Draw Drug:</span><span class="rval" id="r-drug-picu">—</span></div>
@@ -330,21 +333,21 @@ input[type=range]{width:100%;margin:6px 0;cursor:pointer;accent-color:var(--pri)
       <div class="frow">
         <label>Target GIR</label>
         <div class="right">
-          <input type="number" id="gir-tgt" value="6" step="0.5" min="0" oninput="calcGIR()">
+          <input type="number" id="gir-tgt" aria-label="Target GIR" value="6" step="0.5" min="0" oninput="calcGIR()">
           <span class="unit">mg/kg/min</span>
         </div>
       </div>
       <div class="frow">
         <label>Total Fluid Volume</label>
         <div class="right">
-          <input type="number" id="gir-total" value="0" step="10" min="0" oninput="calcGIR()">
+          <input type="number" id="gir-total" aria-label="Total fluid volume" value="0" step="10" min="0" oninput="calcGIR()">
           <span class="unit">mL/day</span>
         </div>
       </div>
       <div class="frow">
         <label>Other Fluids<br><span style="font-size:.72rem;color:var(--tx3)">(Enteral, IV Meds)</span></label>
         <div class="right">
-          <input type="number" id="gir-extra" value="0" step="10" min="0" oninput="calcGIR()">
+          <input type="number" id="gir-extra" aria-label="Other fluids" value="0" step="10" min="0" oninput="calcGIR()">
           <span class="unit">mL/day</span>
         </div>
       </div>
@@ -362,7 +365,7 @@ input[type=range]{width:100%;margin:6px 0;cursor:pointer;accent-color:var(--pri)
       <div class="frow">
         <label>Base Fluid (Low Conc.)</label>
         <div class="right" style="flex:2">
-          <select id="gir-low" style="width:100%" onchange="calcGIR()">
+          <select id="gir-low" aria-label="Base fluid" style="width:100%" onchange="calcGIR()">
             <option value="5">D5W (5%)</option>
             <option value="10" selected>D10W (10%)</option>
           </select>
@@ -371,7 +374,7 @@ input[type=range]{width:100%;margin:6px 0;cursor:pointer;accent-color:var(--pri)
       <div class="frow">
         <label>High Conc. Fluid</label>
         <div class="right" style="flex:2">
-          <select id="gir-high" style="width:100%;color:var(--red)" onchange="calcGIR()">
+          <select id="gir-high" aria-label="High concentration fluid" style="width:100%;color:var(--red)" onchange="calcGIR()">
             <option value="10">D10W (10%)</option>
             <option value="25" selected>D25W (25%)</option>
             <option value="50">D50W (50%)</option>
@@ -400,17 +403,17 @@ input[type=range]{width:100%;margin:6px 0;cursor:pointer;accent-color:var(--pri)
 
   <!-- ══════════ DRUG REFERENCE ══════════ -->
   <div id="tab-drugs" class="tab-pane">
-    <input class="search-inp" id="dsrch" type="text" placeholder="🔍  Search drug or condition..." oninput="renderDrugs(this.value)">
+    <input class="search-inp" id="dsrch" aria-label="Search drugs" type="text" placeholder="🔍  Search drug or condition..." oninput="renderDrugs(this.value)">
     <div id="dlist"></div>
   </div>
 
 </div><!-- /content -->
 
 <div class="tabs">
-  <div class="tab active" onclick="sw('nicu',this)">12mL<br>NICU</div>
-  <div class="tab" onclick="sw('picu',this)">50mL<br>PICU</div>
-  <div class="tab" onclick="sw('gir',this)">Dextrose<br>GIR</div>
-  <div class="tab" onclick="sw('drugs',this)">Drug<br>Ref</div>
+  <button type="button" class="tab active" onclick="sw('nicu',this)">12mL<br>NICU</button>
+  <button type="button" class="tab" onclick="sw('picu',this)">50mL<br>PICU</button>
+  <button type="button" class="tab" onclick="sw('gir',this)">Dextrose<br>GIR</button>
+  <button type="button" class="tab" onclick="sw('drugs',this)">Drug<br>Ref</button>
 </div>
 </div><!-- /app -->
 
@@ -727,7 +730,7 @@ function renderVials(tab,d){
   const el=document.getElementById('vials-'+tab);
   const concUnit=d.prepUnit+'/mL';
   const btns=d.vials.map(v=>
-    `<button class="vopt ${S[tab].conc===v.v?'on':''}"
+    `<button type="button" class="vopt ${S[tab].conc===v.v?'on':''}"
       style="${S[tab].conc===v.v?`border-color:var(--blu);color:var(--blu);background:var(--blu-l)`:''}"
       onclick="setVial('${tab}',${v.v})">${v.l}</button>`
   ).join('');
@@ -736,7 +739,7 @@ function renderVials(tab,d){
     <div class="vial-opts">${btns}</div>
     <div class="vial-custom">
       <input type="number" min="0.01" max="9999" step="0.01" placeholder="Custom"
-        id="vcustom-${tab}"
+        id="vcustom-${tab}" aria-label="Custom vial concentration"
         value="${d.vials.some(x=>x.v===S[tab].conc)?'':S[tab].conc}"
         oninput="setVialCustom('${tab}',this.value)">
       <span>${concUnit}</span>
@@ -834,6 +837,15 @@ function coreCalc(drug,dose,wt,conc,sv,rr){
   return{neat:false,drugVol,nsVol:sv-drugVol,totalUnits,rate:rr};
 }
 
+const WT_MIN=0.3, WT_MAX=200; // kg: outside this, assume a typing error (e.g. grams)
+const NICU_WT_WARN=10;       // kg: unusually heavy for the NICU tab
+
+function weightError(w){
+  if(!(w>0)) return 'Enter patient weight';
+  if(w<WT_MIN||w>WT_MAX) return `Check weight: ${w} kg is outside ${WT_MIN}–${WT_MAX} kg. Enter kg, not grams`;
+  return '';
+}
+
 const MIN_VOL=0.1; // mL: below this, drawing up is unreliable
 
 function showWarn(tab,msg){
@@ -865,7 +877,9 @@ function calc(tab){
   const col=tab==='nicu'?'grn':'pur';
   const mode=S[tab].mode;
 
-  if(!(w>0)) return blockRecipe(tab,'Enter patient weight');
+  const wErr=weightError(w);
+  if(wErr) return blockRecipe(tab,wErr);
+  const wtWarn=tab==='nicu'&&w>NICU_WT_WARN?`⚠️ ${w} kg is unusually heavy for NICU. Check the weight and decimal point.`:'';
   if(!(conc>0)) return blockRecipe(tab,'Select or enter vial concentration');
 
   if(mode==='custom'){
@@ -885,7 +899,10 @@ function calc(tab){
     document.getElementById('r-ns-'+tab).textContent=nsVol.toFixed(2)+' mL';
 
     document.getElementById('cdose-'+tab).textContent=finalDose.toFixed(ddec);
-    showWarn(tab,smallVolWarn(vol));
+    const tol=1e-9;
+    const rangeWarn=finalDose<d.doseMin-tol||finalDose>d.doseMax+tol
+      ?`⚠️ Dose is ${finalDose<d.doseMin?'BELOW':'ABOVE'} the listed range (${d.doseMin}–${d.doseMax} ${d.unit}).`:'';
+    showWarn(tab,[rangeWarn,wtWarn,smallVolWarn(vol)].filter(Boolean).join(' '));
 
     document.getElementById('pump-'+tab).textContent=`Run at ${rate.toFixed(2)} mL/hr  ▶  verify dose above`;
     document.getElementById('pump-'+tab).className=`pump ${col}`;
@@ -907,7 +924,7 @@ function calc(tab){
   document.getElementById('r-ns-'+tab).textContent=res.neat
     ?`Undiluted — 0 mL NS needed`
     :`${res.nsVol.toFixed(2)} mL`;
-  showWarn(tab,smallVolWarn(res.drugVol));
+  showWarn(tab,[wtWarn,smallVolWarn(res.drugVol)].filter(Boolean).join(' '));
 
   const pEl=document.getElementById('pump-'+tab);
   const rEl=document.getElementById('recipe-'+tab);
@@ -941,7 +958,8 @@ function calcGIR(){
   document.getElementById('gir-rate').textContent=netRate.toFixed(1);
 
   const errEl=document.getElementById('gir-err');
-  if(w>0&&netRate>0){
+  const inputErr=weightError(w)||(gir<=0?'Enter target GIR':extra<0?'Other fluids cannot be negative':'');
+  if(!inputErr&&netRate>0){
     const reqC=(gir*w*60)/(netRate*10);
     document.getElementById('gir-reqconc').textContent=reqC.toFixed(1);
 
@@ -964,7 +982,7 @@ function calcGIR(){
     document.getElementById('gir-reqconc').textContent='0.0';
     document.getElementById('gir-hvol').textContent='0.0 mL';
     document.getElementById('gir-lvol').textContent='0.0 mL';
-    const msg=!(w>0)?'Enter patient weight.'
+    const msg=inputErr?inputErr+'.'
       :total<=0?'Enter total fluid volume.'
       :'Other fluids use up the total volume: none left for dextrose.';
     errEl.textContent=msg;
@@ -976,12 +994,13 @@ function calcGIR(){
 // DRUG REFERENCE
 // ═══════════════════════════════════════════════════════
 function renderDrugs(q){
-  const lq=q.toLowerCase();
+  const lq=q.trim().toLowerCase();
+  const plain=h=>h.replace(/<[^>]*>/g,'').toLowerCase(); // search visible text, not markup
   const f=REF_DRUGS.filter(d=>
     d.name.toLowerCase().includes(lq)||
     d.cat.toLowerCase().includes(lq)||
-    d.dose.toLowerCase().includes(lq)||
-    d.notes.toLowerCase().includes(lq)
+    plain(d.dose).includes(lq)||
+    plain(d.notes).includes(lq)
   );
   document.getElementById('dlist').innerHTML=f.map(d=>`
     <div class="drug-card">
@@ -991,7 +1010,7 @@ function renderDrugs(q){
       </div>
       <div class="drug-dose">${d.dose}</div>
       <div class="drug-notes">${d.notes}</div>
-    </div>`).join('');
+    </div>`).join('')||'<div class="drug-card">No matching drug found.</div>';
 }
 
 function savePage(){
@@ -1000,7 +1019,14 @@ function savePage(){
   a.href=URL.createObjectURL(blob);
   a.download='PediCalc-NICU-PICU.html';
   a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),10000);
 }
+
+// Scrolling over a focused number box must never change a weight or dose
+document.addEventListener('wheel',()=>{
+  const el=document.activeElement;
+  if(el&&el.type==='number') el.blur();
+},{capture:true,passive:true});
 
 init();
 </script>
