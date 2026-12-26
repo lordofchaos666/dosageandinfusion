@@ -240,3 +240,8 @@ test('formulary entries are complete and approvals name a source', () => {
     assert.match(v.date, /^\d{4}-\d{2}-\d{2}$/, name);
   }
 });
+
+test('Drug Ref dose limits match Harriet Lane', () => {
+  assert.ok(HTML.includes('0.15 mg/kg (min 2.5 mg, max 5 mg) q20 min'), 'salbutamol nebuliser limits');
+  assert.ok(HTML.includes('NEWBORN 2 mg/kg; infant/child 6 mg/kg'), 'furosemide IV limits');
+});
