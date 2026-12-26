@@ -244,6 +244,7 @@ test('formulary entries are complete and approvals name a source', () => {
 test('Drug Ref dose limits match Harriet Lane', () => {
   assert.ok(HTML.includes('0.15 mg/kg (min 2.5 mg, max 5 mg) q20 min'), 'salbutamol nebuliser limits');
   assert.ok(HTML.includes('NEWBORN 2 mg/kg; infant/child 6 mg/kg'), 'furosemide IV limits');
+  assert.ok(HTML.includes('["IV bolus max: NEWBORN","2 mg/kg"]'), 'furosemide calculator card');
 });
 
 test('vancomycin and meropenem use the lower Meharban Singh dose in both tabs', () => {
