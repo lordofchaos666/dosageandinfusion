@@ -245,3 +245,13 @@ test('Drug Ref dose limits match Harriet Lane', () => {
   assert.ok(HTML.includes('0.15 mg/kg (min 2.5 mg, max 5 mg) q20 min'), 'salbutamol nebuliser limits');
   assert.ok(HTML.includes('NEWBORN 2 mg/kg; infant/child 6 mg/kg'), 'furosemide IV limits');
 });
+
+test('vancomycin and meropenem use the lower Meharban Singh dose in both tabs', () => {
+  const { FORMULARY } = loadApp();
+  const row = n => FORMULARY.find(d => d[0] === n);
+  assert.match(row('Vancomycin')[4], /40 mg\/kg\/day div q6h .*CNS 60 mg\/kg\/day/);
+  assert.match(row('Meropenem')[3], /Sepsis: 20 mg\/kg q12h/);
+  assert.match(row('Meropenem')[4], /20 mg\/kg q8h; meningitis 40 mg\/kg q8h/);
+  assert.ok(HTML.includes('<b>Children:</b> 40 mg/kg/day div q6h IV (10 mg/kg/dose)'));
+  assert.ok(HTML.includes('<b>Neonatal sepsis:</b> 20 mg/kg q12h IV'));
+});
