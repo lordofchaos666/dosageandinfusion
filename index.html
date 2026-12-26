@@ -165,7 +165,7 @@ input[type=range]{width:100%;margin:6px 0;cursor:pointer;accent-color:var(--pri)
 <div class="wbar" id="wbar">
   <label>Patient Weight</label>
   <div class="wbar-right">
-    <input type="number" id="wt" value="3" step="0.1" min="0.1" oninput="recalcAll()">
+    <input type="number" id="wt" value="" placeholder="?" step="0.1" min="0.1" oninput="recalcAll()">
     <span class="wbar-kg">kg</span>
   </div>
 </div>
@@ -237,11 +237,12 @@ input[type=range]{width:100%;margin:6px 0;cursor:pointer;accent-color:var(--pri)
       </div>
     </div>
 
+    <div class="err-box" id="warn-nicu" style="display:none;margin:0 0 8px"></div>
     <div class="recipe grn" id="recipe-nicu">
       <div class="rhd" style="color:var(--grn)">🧪 Preparation — 12 mL Syringe</div>
       <div class="rrow"><span>1. Draw Drug:</span><span class="rval" id="r-drug-nicu">—</span></div>
       <div class="rsub" id="r-mg-nicu"></div>
-      <div class="rrow"><span>2. Add NS to make:</span><span class="rval" style="color:var(--blu)" id="r-ns-nicu">12 mL</span></div>
+      <div class="rrow"><span>2. Add NS:</span><span class="rval" style="color:var(--blu)" id="r-ns-nicu">12 mL</span></div>
       <div class="rrow rtotal"><span>Total Volume:</span><span class="rval">12 mL</span></div>
     </div>
     <div class="pump grn" id="pump-nicu">Run Pump at 1.00 mL/hr</div>
@@ -311,11 +312,12 @@ input[type=range]{width:100%;margin:6px 0;cursor:pointer;accent-color:var(--pri)
       </div>
     </div>
 
+    <div class="err-box" id="warn-picu" style="display:none;margin:0 0 8px"></div>
     <div class="recipe pur" id="recipe-picu">
       <div class="rhd" style="color:var(--pur)">🧪 Preparation — 50 mL Syringe</div>
       <div class="rrow"><span>1. Draw Drug:</span><span class="rval" id="r-drug-picu">—</span></div>
       <div class="rsub" id="r-mg-picu"></div>
-      <div class="rrow"><span>2. Add NS to make:</span><span class="rval" style="color:var(--blu)" id="r-ns-picu">50 mL</span></div>
+      <div class="rrow"><span>2. Add NS:</span><span class="rval" style="color:var(--blu)" id="r-ns-picu">50 mL</span></div>
       <div class="rrow rtotal"><span>Total Volume:</span><span class="rval">50 mL</span></div>
     </div>
     <div class="pump pur" id="pump-picu">Run Pump at 2.00 mL/hr</div>
@@ -622,6 +624,9 @@ const REF_DRUGS=[
 // ═══════════════════════════════════════════════════════
 // APP STATE
 // ═══════════════════════════════════════════════════════
+// Pristine copy of the page, taken before init() modifies the DOM (used by savePage)
+const PAGE_SRC='<!DOCTYPE html>\n'+document.documentElement.outerHTML;
+
 const S = {
   nicu:{ mode:'fixed', dose:0, drug:null, conc:1 },
   picu:{ mode:'fixed', dose:0, drug:null, conc:1 }
@@ -697,6 +702,15 @@ function dec(step){
   return s.includes('.')?s.split('.')[1].length:0;
 }
 
+// Show a dose exactly as used: at least the step's decimals, never rounding off typed digits
+function fmtDose(v,step){
+  return v.toFixed(Math.max(dec(step),dec(v)));
+}
+// Extra decimal for small volumes/amounts, where 2 decimals would hide a large error
+function fmtQty(v){
+  return v.toFixed(v<0.1?3:2);
+}
+
 function renderInfo(tab,d){
   const thead=`<tr>${d.dosing[0].map(c=>`<th>${c}</th>`).join('')}</tr>`;
   const tbody=d.dosing.slice(1).map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('');
@@ -736,8 +750,14 @@ function setVial(tab,v){
   calc(tab);
 }
 function setVialCustom(tab,val){
+  // Blank/invalid clears the concentration, so a stale one is never used
   const v=parseFloat(val);
-  if(v>0){S[tab].conc=v;calc(tab);}
+  S[tab].conc=v>0?v:null;
+  document.querySelectorAll(`#vials-${tab} .vopt`).forEach(b=>{
+    b.classList.remove('on');
+    b.removeAttribute('style');
+  });
+  calc(tab);
 }
 
 // ═══════════════════════════════════════════════════════
@@ -765,12 +785,12 @@ function onSlider(tab){
 }
 function onDoseInput(tab){
   const d=DRUGS[S[tab].drug];
-  const raw=document.getElementById('dinp-'+tab).value;
-  const v=(raw===''||raw===null)?d.doseMin:parseFloat(raw);
-  const clamped=Math.min(Math.max(isNaN(v)?d.doseMin:v,d.doseMin),d.doseMax);
-  S[tab].dose=clamped;
-  document.getElementById('slider-'+tab).value=clamped;
-  document.getElementById('dbig-'+tab).textContent=clamped.toFixed(dec(d.doseStep));
+  const v=parseFloat(document.getElementById('dinp-'+tab).value);
+  // Out-of-range doses are refused, not silently clamped to a different dose
+  const ok=v>=d.doseMin&&v<=d.doseMax;
+  S[tab].dose=ok?v:null;
+  if(ok) document.getElementById('slider-'+tab).value=v;
+  document.getElementById('dbig-'+tab).textContent=ok?fmtDose(v,d.doseStep):'—';
   calc(tab);
 }
 function recalcAll(){
@@ -785,7 +805,8 @@ function recalcAll(){
 // Formula (weight-agnostic, works for any weight):
 //
 //   For any syringe (vol S mL) at reference rate R mL/hr:
-//   isPerMin (mcg/kg/min): drugMass = dose × wt × 60 × S / (R × 1000)
+//   isPerMin (mcg/kg/min): drugMass = dose × wt × 60 × S / (R × k)
+//     k = mcg per prepUnit: 1000 if the vial is in mg, 1 if in mcg (e.g. PGE1)
 //   isPerHr  (mg or units/kg/hr): drugMass = dose × wt × S / R
 //
 //   NICU 12mL @ 1mL/hr: R=1, S=12
@@ -793,21 +814,44 @@ function recalcAll(){
 //
 //   If drugVol > syringe: use neat drug, calculate rate for target dose
 // ═══════════════════════════════════════════════════════
+function mcgPerPrepUnit(drug){
+  return drug.prepUnit==='mcg'?1:1000;
+}
 function coreCalc(drug,dose,wt,conc,sv,rr){
   let totalUnits;
   if(drug.isPerMin){
-    totalUnits=(dose*wt*60*sv)/(rr*1000);
+    totalUnits=(dose*wt*60*sv)/(rr*mcgPerPrepUnit(drug));
   } else {
     totalUnits=(dose*wt*sv)/rr;
   }
   const drugVol=totalUnits/conc;
   if(drugVol>sv){
     // Overflow → use neat drug, calculate rate
-    const reqPerHr=drug.isPerMin?(dose*wt*60/1000):(dose*wt);
+    const reqPerHr=drug.isPerMin?(dose*wt*60/mcgPerPrepUnit(drug)):(dose*wt);
     const neatRate=reqPerHr/conc;
     return{neat:true,drugVol:sv,nsVol:0,totalUnits:sv*conc,rate:neatRate};
   }
   return{neat:false,drugVol,nsVol:sv-drugVol,totalUnits,rate:rr};
+}
+
+const MIN_VOL=0.1; // mL: below this, drawing up is unreliable
+
+function showWarn(tab,msg){
+  const el=document.getElementById('warn-'+tab);
+  el.textContent=msg;
+  el.style.display=msg?'block':'none';
+}
+// No recipe can be given: clear every result and say why
+function blockRecipe(tab,msg){
+  ['r-drug-','r-ns-','cdose-'].forEach(id=>document.getElementById(id+tab).textContent='—');
+  document.getElementById('r-mg-'+tab).textContent='';
+  document.getElementById('pump-'+tab).textContent=msg;
+  document.getElementById('pump-'+tab).className='pump org';
+  document.getElementById('recipe-'+tab).className='recipe org';
+  showWarn(tab,'');
+}
+function smallVolWarn(vol){
+  return vol<MIN_VOL?`⚠️ Drug volume ${vol.toFixed(3)} mL is too small to measure reliably. Use a more dilute concentration (pre-dilute the drug and enter it under Vial).`:'';
 }
 
 function calc(tab){
@@ -821,21 +865,27 @@ function calc(tab){
   const col=tab==='nicu'?'grn':'pur';
   const mode=S[tab].mode;
 
+  if(!(w>0)) return blockRecipe(tab,'Enter patient weight');
+  if(!(conc>0)) return blockRecipe(tab,'Select or enter vial concentration');
+
   if(mode==='custom'){
     const vol=parseFloat(document.getElementById('cvol-'+tab).value)||0;
     const rate=parseFloat(document.getElementById('crate-'+tab).value)||0;
-    const nsVol=Math.max(0,sv-vol);
+    if(!(vol>0)) return blockRecipe(tab,'Enter drug volume');
+    if(vol>sv) return blockRecipe(tab,`Drug volume exceeds the ${sv} mL syringe`);
+    if(!(rate>0)) return blockRecipe(tab,'Enter pump rate');
+    const nsVol=sv-vol;
     const syringeConc=(vol*conc)/sv;
     const deliveredPerHr=rate*syringeConc;
-    const finalDose=d.isPerMin?(deliveredPerHr*1000/(w*60)):(deliveredPerHr/w);
+    const finalDose=d.isPerMin?(deliveredPerHr*mcgPerPrepUnit(d)/(w*60)):(deliveredPerHr/w);
     const ddec=Math.max(dec(d.doseStep),4);
 
-    document.getElementById('r-drug-'+tab).textContent=vol.toFixed(2)+' mL';
-    document.getElementById('r-mg-'+tab).textContent=`(${(vol*conc).toFixed(2)} ${d.prepUnit} total)`;
-    document.getElementById('r-ns-'+tab).textContent=nsVol.toFixed(2)+' mL NS → '+sv+' mL total';
+    document.getElementById('r-drug-'+tab).textContent=fmtQty(vol)+' mL';
+    document.getElementById('r-mg-'+tab).textContent=`(${fmtQty(vol*conc)} ${d.prepUnit} total)`;
+    document.getElementById('r-ns-'+tab).textContent=nsVol.toFixed(2)+' mL';
 
-    const cdEl=document.getElementById('cdose-'+tab);
-    if(cdEl) cdEl.textContent=(w>0&&rate>0&&vol>0)?finalDose.toFixed(ddec):'—';
+    document.getElementById('cdose-'+tab).textContent=finalDose.toFixed(ddec);
+    showWarn(tab,smallVolWarn(vol));
 
     document.getElementById('pump-'+tab).textContent=`Run at ${rate.toFixed(2)} mL/hr  ▶  verify dose above`;
     document.getElementById('pump-'+tab).className=`pump ${col}`;
@@ -844,26 +894,20 @@ function calc(tab){
   }
 
   // Fixed rate mode
-  if(w<=0){
-    document.getElementById('r-drug-'+tab).textContent='—';
-    document.getElementById('r-mg-'+tab).textContent='';
-    document.getElementById('r-ns-'+tab).textContent='—';
-    document.getElementById('pump-'+tab).textContent='Enter patient weight';
-    return;
-  }
+  if(S[tab].dose===null) return blockRecipe(tab,`Enter a dose from ${d.doseMin} to ${d.doseMax} ${d.unit}`);
 
   const res=coreCalc(d,S[tab].dose,w,conc,sv,rr);
 
   // Recipe display
-  document.getElementById('r-drug-'+tab).textContent=res.drugVol.toFixed(2)+' mL';
+  document.getElementById('r-drug-'+tab).textContent=fmtQty(res.drugVol)+' mL';
   const totLabel=d.prepUnit==='mcg'
     ?`(${res.totalUnits.toFixed(1)} ${d.prepUnit} total)`
-    :`(${res.totalUnits.toFixed(2)} ${d.prepUnit} total)`;
+    :`(${fmtQty(res.totalUnits)} ${d.prepUnit} total)`;
   document.getElementById('r-mg-'+tab).textContent=totLabel;
-  // Single assignment (no duplicate):
   document.getElementById('r-ns-'+tab).textContent=res.neat
     ?`Undiluted — 0 mL NS needed`
-    :`${res.nsVol.toFixed(2)} mL NS`;
+    :`${res.nsVol.toFixed(2)} mL`;
+  showWarn(tab,smallVolWarn(res.drugVol));
 
   const pEl=document.getElementById('pump-'+tab);
   const rEl=document.getElementById('recipe-'+tab);
@@ -903,9 +947,11 @@ function calcGIR(){
 
     if(reqC<lp||reqC>hp||lp>=hp){
       errEl.style.display='block';
-      errEl.textContent=reqC<lp
-        ?`Required ${reqC.toFixed(1)}% < base D${lp}W. Lower GIR target or increase flow rate.`
-        :`Required ${reqC.toFixed(1)}% > D${hp}W max. Increase concentration or reduce GIR.`;
+      errEl.textContent=lp>=hp
+        ?`High conc. fluid must be stronger than the base fluid (D${lp}W).`
+        :reqC<lp
+        ?`Required ${reqC.toFixed(1)}% < base D${lp}W. Use a weaker base fluid, reduce flow rate, or raise GIR target.`
+        :`Required ${reqC.toFixed(1)}% > D${hp}W max. Use a stronger high conc. fluid, increase flow rate, or reduce GIR target.`;
       document.getElementById('gir-hvol').textContent='ERR';
       document.getElementById('gir-lvol').textContent='ERR';
       return;
@@ -918,7 +964,11 @@ function calcGIR(){
     document.getElementById('gir-reqconc').textContent='0.0';
     document.getElementById('gir-hvol').textContent='0.0 mL';
     document.getElementById('gir-lvol').textContent='0.0 mL';
-    errEl.style.display='none';
+    const msg=!(w>0)?'Enter patient weight.'
+      :total<=0?'Enter total fluid volume.'
+      :'Other fluids use up the total volume: none left for dextrose.';
+    errEl.textContent=msg;
+    errEl.style.display='block';
   }
 }
 
@@ -945,7 +995,7 @@ function renderDrugs(q){
 }
 
 function savePage(){
-  const blob=new Blob([document.documentElement.outerHTML],{type:'text/html'});
+  const blob=new Blob([PAGE_SRC],{type:'text/html'});
   const a=document.createElement('a');
   a.href=URL.createObjectURL(blob);
   a.download='PediCalc-NICU-PICU.html';
