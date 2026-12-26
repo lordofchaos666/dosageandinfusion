@@ -266,6 +266,9 @@ test('emergency doses the reviewer chose are the ones shown', () => {
   assert.match(row('Adrenaline (cardiac arrest)')[4], /IV\/IO 0\.01 mg\/kg \(0\.1 mL\/kg of 0\.1 mg\/mL\)/);
   assert.match(row('Morphine')[4], />6 mo: IV 0\.05–0\.1 mg\/kg q2–4h/);
   assert.ok(HTML.includes('<b>IV bolus, over 6 mo:</b> 0.05–0.1 mg/kg q2–4h'));
+  assert.match(row('Salbutamol (nebulised)')[5], /continuous 15 mg\/h$/);
+  assert.ok(HTML.includes('0.5 mg/kg/hr (max 15 mg/hr)'));
+  assert.equal(row('Dopamine (infusion)')[5], '20 micrograms/kg/min');
   assert.match(row('Vasopressin (infusion)')[4], /0\.00017–0\.002 units\/kg\/min/);
   assert.ok(HTML.includes('Naloxone: full reversal 0.1 mg/kg (max 2 mg)'));
 });
