@@ -146,6 +146,14 @@ input[type=range]{width:100%;margin:6px 0;cursor:pointer;accent-color:var(--pri)
 .drug-notes{font-size:.77rem;color:var(--tx2);font-style:italic;background:#f8f9fa;padding:7px 9px;border-radius:4px;border-left:3px solid var(--blu);line-height:1.45}
 .cns{color:#c0392b;font-weight:700}
 
+/* Formulary */
+.fbadge{font-size:.68rem;font-weight:700;padding:2px 7px;border-radius:4px;white-space:nowrap;background:var(--red);color:#fff}
+.fbadge.ok{background:var(--grn)}
+.drug-card.draft{border:2px solid var(--red-b)}
+.frm-row{font-size:.82rem;line-height:1.5;margin-bottom:4px;overflow-wrap:anywhere}
+.frm-row b{color:var(--pri)}
+.frm-cat{width:100%;padding:9px 10px;border:1.5px solid var(--bdr2);border-radius:8px;font-size:.88rem;margin-bottom:11px;background:var(--surf);color:var(--tx);font-family:inherit}
+
 .btn-dl{display:block;width:100%;background:var(--pri);color:#fff;text-align:center;padding:11px;border:none;border-radius:8px;font-weight:600;font-size:.9rem;cursor:pointer;margin-top:8px}
 
 /* Scrollbars */
@@ -407,6 +415,14 @@ input[type=range]{width:100%;margin:6px 0;cursor:pointer;accent-color:var(--pri)
     <div id="dlist"></div>
   </div>
 
+  <!-- ══════════ FORMULARY ══════════ -->
+  <div id="tab-formulary" class="tab-pane">
+    <div class="err-box" id="frm-warn" style="display:none;margin:0 0 10px">⚠️ DRAFT FOR REVIEW: DO NOT USE FOR PATIENTS. Doses marked NOT VERIFIED have not been checked against any book. Check each one before it is approved.</div>
+    <input class="search-inp" id="fsrch" aria-label="Search formulary" type="text" placeholder="🔍  Search drug or indication..." oninput="renderFormulary()">
+    <select class="frm-cat" id="fcat" aria-label="Category" onchange="renderFormulary()"><option value="">All categories</option></select>
+    <div id="flist"></div>
+  </div>
+
 </div><!-- /content -->
 
 <div class="tabs">
@@ -414,6 +430,7 @@ input[type=range]{width:100%;margin:6px 0;cursor:pointer;accent-color:var(--pri)
   <button type="button" class="tab" onclick="sw('picu',this)">50mL<br>PICU</button>
   <button type="button" class="tab" onclick="sw('gir',this)">Dextrose<br>GIR</button>
   <button type="button" class="tab" onclick="sw('drugs',this)">Drug<br>Ref</button>
+  <button type="button" class="tab" id="tabbtn-formulary" style="display:none" onclick="sw('formulary',this)">Formu-<br>lary</button>
 </div>
 </div><!-- /app -->
 
@@ -627,6 +644,144 @@ const REF_DRUGS=[
 // ═══════════════════════════════════════════════════════
 // APP STATE
 // ═══════════════════════════════════════════════════════
+// ═══════════════════════════════════════════════════════
+// FORMULARY
+// ═══════════════════════════════════════════════════════
+// DRAFT data, written from general knowledge and NOT taken from any book.
+// A drug is hidden from users until it has an entry in VERIFIED.
+// [name, category, indication, neonate, child, maximum, cautions]
+const FORMULARY=[
+ ["Amoxicillin", "Antibiotic", "Otitis media, pneumonia, tonsillitis", "Check neonatal reference", "PO 40–45 mg/kg/day div q8–12h; high dose 80–90 mg/kg/day div q12h", "4 g/day", "Penicillin allergy. Adjust in renal failure."],
+ ["Amoxicillin-Clavulanate", "Antibiotic", "Otitis media, sinusitis, skin/soft tissue, bites", "Check neonatal reference", "PO (amoxicillin part) 25–45 mg/kg/day div q12h; high dose 90 mg/kg/day div q12h using 14:1 product only", "875 mg/dose amoxicillin (standard dose)", "Product ratios are not interchangeable. Diarrhoea, cholestasis."],
+ ["Ampicillin", "Antibiotic", "Neonatal sepsis, Listeria, enterococcus", "Sepsis: 50 mg/kg IV q12h (≤34 wk, ≤7 d), q8h (>34 wk). Meningitis: ≤7 d 100 mg/kg q8h; 8–28 d 75 mg/kg q6h", "IV 100–200 mg/kg/day div q6h; severe/meningitis 300–400 mg/kg/day div q4–6h", "12 g/day", "Differs from the current Drug Ref tab for neonatal meningitis. Check both."],
+ ["Benzylpenicillin (Penicillin G)", "Antibiotic", "Streptococcal infection, syphilis, meningococcus", "50,000 units/kg IV q12h (≤7 d), q8h (>7 d); GBS meningitis needs higher doses", "IV 100,000–400,000 units/kg/day div q4–6h", "24 million units/day", "Units, not mg. Never give benzathine penicillin IV."],
+ ["Cloxacillin", "Antibiotic", "Staphylococcal (MSSA) infection", "25–50 mg/kg IV q12h (≤7 d), q6–8h (>7 d)", "IV 100–200 mg/kg/day div q6h; PO 50–100 mg/kg/day div q6h", "12 g/day IV", "Phlebitis, hepatitis. Not active against MRSA."],
+ ["Piperacillin-Tazobactam", "Antibiotic", "Hospital-acquired, intra-abdominal, Pseudomonas", "By postmenstrual age: check neonatal reference", "IV (piperacillin part) 2–9 mo 80 mg/kg q8h; >9 mo 100 mg/kg q6–8h", "4 g/dose, 16 g/day piperacillin", "State whether dose is piperacillin alone or combined. AKI risk with vancomycin."],
+ ["Cefalexin", "Antibiotic", "Skin/soft tissue, UTI", "Check neonatal reference", "PO 25–50 mg/kg/day div q6–12h; severe up to 100 mg/kg/day", "4 g/day", "Caution in severe penicillin allergy."],
+ ["Cefazolin", "Antibiotic", "Surgical prophylaxis, MSSA", "Check neonatal reference", "IV 50–100 mg/kg/day div q8h; surgical prophylaxis 30 mg/kg once", "2 g/dose, 6 g/day", "Adjust in renal failure."],
+ ["Cefuroxime", "Antibiotic", "Respiratory, UTI", "Check neonatal reference", "IV 75–150 mg/kg/day div q8h; PO 20–30 mg/kg/day div q12h", "1.5 g/dose IV; 500 mg/dose PO", "Tablet and suspension are not equivalent."],
+ ["Cefotaxime", "Antibiotic", "Neonatal sepsis, meningitis", "50 mg/kg IV q12h (<7 d), q8h (≥7 d)", "IV 150–180 mg/kg/day div q8h; meningitis 225–300 mg/kg/day div q6–8h", "12 g/day", "Adjust in renal failure."],
+ ["Ceftriaxone", "Antibiotic", "Meningitis, pneumonia, typhoid", "Avoid: displaces bilirubin; contraindicated with IV calcium", "IV/IM 50–75 mg/kg q24h; meningitis 100 mg/kg/day div q12–24h", "4 g/day", "Do not mix with calcium. Biliary sludge."],
+ ["Ceftazidime", "Antibiotic", "Pseudomonas, melioidosis", "50 mg/kg IV q12h (≤7 d), q8h (>7 d)", "IV 90–150 mg/kg/day div q8h", "2 g/dose, 6 g/day", "Adjust in renal failure; neurotoxicity if accumulated."],
+ ["Cefepime", "Antibiotic", "Febrile neutropenia, Pseudomonas", "Check neonatal reference", "IV 50 mg/kg q12h; q8h for febrile neutropenia, Pseudomonas or meningitis", "2 g/dose", "Encephalopathy and seizures in renal failure."],
+ ["Cefixime", "Antibiotic", "UTI, typhoid step-down", "Not recommended", "PO 8 mg/kg/day div q12–24h; typhoid 15–20 mg/kg/day div q12h", "400 mg/day (typhoid: check reference)", "Poor staphylococcal cover."],
+ ["Meropenem", "Antibiotic", "Resistant Gram-negative sepsis, meningitis", "<32 wk: 20 mg/kg q12h (<14 d), q8h (≥14 d). ≥32 wk: 20 mg/kg q8h (<14 d), 30 mg/kg q8h (≥14 d). Meningitis 40 mg/kg q8h", "IV 20 mg/kg q8h; meningitis 40 mg/kg q8h", "1 g/dose; 2 g/dose in meningitis", "Markedly lowers valproate level. Adjust in renal failure."],
+ ["Gentamicin", "Antibiotic", "Gram-negative sepsis, synergy", "<30 wk (≤14 d) 5 mg/kg q48h; 30–34 wk (≤10 d) 5 mg/kg q36h; ≥35 wk 4 mg/kg q24h (≤7 d), 5 mg/kg q24h (>7 d)", "IV 5–7.5 mg/kg q24h", "By level", "Nephrotoxic, ototoxic. Monitor levels and creatinine."],
+ ["Amikacin", "Antibiotic", "Resistant Gram-negative sepsis", "<30 wk 15 mg/kg q48h; 30–34 wk 15 mg/kg q36h; ≥35 wk 15 mg/kg q24h; adjust by postnatal age and level", "IV 15–22.5 mg/kg/day, once daily or divided", "1.5 g/day", "Nephrotoxic, ototoxic. Monitor levels."],
+ ["Vancomycin", "Antibiotic", "MRSA, coagulase-negative staphylococci", "10–15 mg/kg q6–24h by postmenstrual age and creatinine", "IV 15 mg/kg q6h; adjust by level/AUC", "Usual starting max 1 g/dose", "Infuse over ≥60 min. Nephrotoxic."],
+ ["Linezolid", "Antibiotic", "MRSA, VRE", "10 mg/kg q8h (preterm <7 d: q12h)", "<12 y 10 mg/kg IV/PO q8h; ≥12 y 600 mg q12h", "600 mg/dose", "Marrow suppression beyond 2 weeks. Serotonin syndrome."],
+ ["Clindamycin", "Antibiotic", "Skin/bone infection, toxin suppression", "Check neonatal reference", "IV 20–40 mg/kg/day div q6–8h; PO 10–30 mg/kg/day div q6–8h", "2.7 g/day IV; 1.8 g/day PO", "C. difficile colitis."],
+ ["Azithromycin", "Antibiotic", "Atypical pneumonia, typhoid, pertussis", "Pertussis: 10 mg/kg PO q24h × 5 d", "PO 10 mg/kg day 1, then 5 mg/kg days 2–5; or 10 mg/kg q24h × 3 d; typhoid 10–20 mg/kg q24h", "500 mg day 1, then 250 mg; typhoid 1 g/day", "QT prolongation. Pyloric stenosis in young infants."],
+ ["Ciprofloxacin", "Antibiotic", "Pseudomonas, dysentery, resistant UTI", "Specialist advice only", "PO 20–40 mg/kg/day div q12h; IV 20–30 mg/kg/day div q8–12h", "PO 750 mg/dose; IV 400 mg/dose", "Tendon/joint effects, QT prolongation. Raises theophylline."],
+ ["Co-trimoxazole (TMP-SMX)", "Antibiotic", "UTI, Pneumocystis", "Avoid: kernicterus risk", "TMP part: 8–12 mg/kg/day div q12h; Pneumocystis 15–20 mg/kg/day div q6–8h", "160 mg TMP/dose (standard)", "Dose by TRIMETHOPRIM part. G6PD deficiency, rash, hyperkalaemia."],
+ ["Metronidazole", "Antibiotic", "Anaerobes, amoebiasis, giardiasis", "Load 15 mg/kg; maintenance by postmenstrual age: check neonatal reference", "IV 22.5–40 mg/kg/day div q6–8h; amoebiasis PO 35–50 mg/kg/day div q8h × 7–10 d", "500 mg/dose; amoebiasis 750 mg/dose", "Neuropathy with long courses."],
+ ["Doxycycline", "Antibiotic", "Scrub typhus, rickettsia", "Avoid", "PO/IV 2.2 mg/kg q12h", "100 mg/dose", "Oesophagitis, photosensitivity. Use promptly for suspected rickettsia at any childhood age."],
+ ["Nitrofurantoin", "Antibiotic", "Lower UTI, prophylaxis", "Contraindicated <1 month", "PO 5–7 mg/kg/day div q6h; prophylaxis 1–2 mg/kg at night", "100 mg/dose", "Contraindicated in G6PD deficiency and renal failure. Not for pyelonephritis."],
+ ["Colistin (colistimethate)", "Antibiotic", "Multidrug-resistant Gram-negative infection", "Specialist advice only", "IV 2.5–5 mg/kg/day colistin BASE activity div q6–12h (about 75,000–150,000 IU/kg/day)", "Check reference", "HIGH RISK unit confusion: IU, mg base and mg CMS all differ. Nephrotoxic."],
+ ["Isoniazid", "Tuberculosis", "Tuberculosis", "Specialist advice only", "PO 10 mg/kg q24h (range 7–15)", "300 mg/day", "Hepatotoxic. Consider pyridoxine."],
+ ["Rifampicin", "Tuberculosis", "Tuberculosis", "Specialist advice only", "PO 15 mg/kg q24h (range 10–20)", "600 mg/day", "Hepatotoxic, many interactions, orange secretions."],
+ ["Pyrazinamide", "Tuberculosis", "Tuberculosis", "Specialist advice only", "PO 35 mg/kg q24h (range 30–40)", "2 g/day", "Hepatotoxic, raised uric acid."],
+ ["Ethambutol", "Tuberculosis", "Tuberculosis", "Specialist advice only", "PO 20 mg/kg q24h (range 15–25)", "Check national programme", "Optic neuritis: check vision. Adjust in renal failure."],
+ ["Fluconazole", "Antifungal", "Candidiasis", "Treatment: load 25 mg/kg, then 12 mg/kg q24h. Prophylaxis 3–6 mg/kg twice weekly", "IV/PO 6–12 mg/kg q24h; mucosal 3–6 mg/kg q24h", "400 mg/day (800 mg if severe)", "QT prolongation, hepatotoxic, interactions."],
+ ["Amphotericin B (conventional)", "Antifungal", "Invasive fungal infection", "1 mg/kg IV q24h", "IV 0.5–1 mg/kg q24h over 2–6 h", "1.5 mg/kg/day absolute maximum", "NEVER interchange with liposomal: overdose is fatal. Nephrotoxic, low K⁺/Mg²⁺."],
+ ["Amphotericin B (liposomal)", "Antifungal", "Invasive fungal infection, kala-azar", "3–5 mg/kg IV q24h", "IV 3–5 mg/kg q24h; kala-azar 10 mg/kg single dose (check national guideline)", "Check reference", "NEVER interchange with conventional form."],
+ ["Nystatin (oral)", "Antifungal", "Oral thrush", "100,000–200,000 units q6h", "Infant 200,000 units q6h; child 400,000–600,000 units q6h", "600,000 units/dose", "Apply after feeds."],
+ ["Aciclovir", "Antiviral", "HSV, varicella", "HSV: 20 mg/kg IV q8h × 14–21 d", "HSV encephalitis 10–15 mg/kg IV q8h; varicella PO 20 mg/kg q6h × 5 d", "800 mg/dose PO", "Hydrate; infuse over 1 h. Crystal nephropathy."],
+ ["Oseltamivir", "Antiviral", "Influenza", "Term: 3 mg/kg PO q12h; preterm: check reference", "<1 y 3 mg/kg q12h. ≥1 y: ≤15 kg 30 mg; >15–23 kg 45 mg; >23–40 kg 60 mg; >40 kg 75 mg, all q12h × 5 d", "75 mg/dose", "Start within 48 h. Adjust in renal failure."],
+ ["Albendazole", "Antiparasitic", "Helminths, neurocysticercosis", "Not recommended", "PO 1–2 y 200 mg once; ≥2 y 400 mg once; neurocysticercosis 15 mg/kg/day div q12h", "400 mg/dose", "Neurocysticercosis: steroid cover and eye examination first."],
+ ["Ivermectin", "Antiparasitic", "Scabies, strongyloidiasis", "Not recommended", "≥15 kg: PO 200 mcg/kg once; repeat in 1–2 weeks for scabies", "Check reference", "Not established below 15 kg."],
+ ["Artesunate", "Antiparasitic", "Severe malaria", "As for <20 kg", "IV/IM <20 kg 3 mg/kg; ≥20 kg 2.4 mg/kg, at 0, 12, 24 h, then q24h", "Weight-based", "Follow with full oral ACT. Watch for delayed haemolysis."],
+ ["Artemether-Lumefantrine (20/120 mg)", "Antiparasitic", "Uncomplicated falciparum malaria", "Check guideline below 5 kg", "PO 5–<15 kg 1 tab; 15–<25 kg 2 tabs; 25–<35 kg 3 tabs; ≥35 kg 4 tabs; 6 doses over 3 d (0, 8 h, then twice daily)", "4 tablets/dose", "Give with fatty food. QT prolongation. Check national policy for your region."],
+ ["Adrenaline (cardiac arrest)", "Emergency", "Cardiac arrest, neonatal resuscitation", "IV 0.01–0.03 mg/kg (0.1–0.3 mL/kg of 0.1 mg/mL) q3–5 min", "IV/IO 0.01 mg/kg (0.1 mL/kg of 0.1 mg/mL) q3–5 min", "1 mg/dose", "Use 0.1 mg/mL (1:10,000) IV. Check strength."],
+ ["Adrenaline (anaphylaxis, IM)", "Emergency", "Anaphylaxis", "Check reference", "IM 0.01 mg/kg (0.01 mL/kg of 1 mg/mL), repeat q5–15 min", "0.3 mg child; 0.5 mg adolescent", "Outer thigh. Use 1 mg/mL (1:1000) IM only."],
+ ["Adrenaline (nebulised)", "Emergency", "Croup, post-extubation stridor", "Check reference", "0.5 mL/kg of 1 mg/mL (1:1000) nebulised", "5 mL/dose", "Observe 2–4 h for rebound."],
+ ["Atropine", "Emergency", "Bradycardia, organophosphate poisoning", "0.02 mg/kg IV", "Bradycardia 0.02 mg/kg IV; organophosphate 0.02–0.05 mg/kg, doubling q5 min until secretions dry", "0.5 mg/dose for bradycardia; no fixed maximum in poisoning", "Secretions, not pupils, are the end point in poisoning."],
+ ["Adenosine", "Emergency", "Supraventricular tachycardia", "0.1 mg/kg rapid IV; then 0.2 mg/kg", "0.1 mg/kg rapid IV; then 0.2 mg/kg", "6 mg first; 12 mg next", "Rapid push and flush, continuous ECG. Avoid in asthma."],
+ ["Amiodarone", "Emergency", "Shock-resistant VF/VT, arrhythmia", "Specialist advice only", "Arrest 5 mg/kg IV bolus, up to 3 doses; with pulse 5 mg/kg over 20–60 min", "300 mg/dose", "Hypotension, QT prolongation. Avoid with other QT drugs."],
+ ["Calcium Gluconate 10%", "Emergency", "Hypocalcaemia, hyperkalaemia", "100–200 mg/kg (1–2 mL/kg) IV slowly over ≥10 min", "60–100 mg/kg (0.6–1 mL/kg) IV slowly", "3 g/dose", "ECG monitoring. Extravasation necrosis. Not with bicarbonate or ceftriaxone."],
+ ["Sodium Bicarbonate", "Emergency", "Hyperkalaemia, severe acidosis, TCA toxicity", "1–2 mEq/kg IV slowly, 4.2% only", "1 mEq/kg IV slowly", "50 mEq/dose", "Ensure ventilation. Check ampoule strength (7.5% or 8.4%)."],
+ ["Dextrose 10% (bolus)", "Emergency", "Hypoglycaemia", "2 mL/kg IV, then infusion", "2–5 mL/kg IV", "25 g glucose/dose", "Recheck glucose in 15 min."],
+ ["Glucagon", "Emergency", "Hypoglycaemia without IV access", "Check neonatal reference", "IM/SC <25 kg 0.5 mg; ≥25 kg 1 mg", "1 mg/dose", "Vomiting. Poor effect if glycogen is depleted."],
+ ["Naloxone", "Emergency", "Opioid toxicity", "Not for routine delivery-room use", "Full reversal 0.1 mg/kg IV; to restore breathing only, titrate 0.001–0.01 mg/kg", "2 mg/dose", "Wears off before opioid. Withdrawal seizures in opioid-exposed newborns."],
+ ["Flumazenil", "Emergency", "Benzodiazepine reversal", "Specialist advice only", "0.01 mg/kg IV, repeat q1 min", "0.2 mg/dose; total 0.05 mg/kg or 1 mg", "Seizures: avoid in epilepsy or mixed overdose."],
+ ["Mannitol 20%", "Emergency", "Raised intracranial pressure", "Specialist advice only", "0.25–1 g/kg (1.25–5 mL/kg) IV over 10–20 min", "Check reference", "Avoid in shock or anuria. Use filter."],
+ ["Hypertonic Saline 3%", "Emergency", "Raised ICP, hyponatraemic seizure", "Specialist advice only", "2–5 mL/kg IV over 10–20 min", "250 mL/dose", "Monitor Na⁺. Avoid rapid correction in chronic hyponatraemia."],
+ ["Magnesium Sulfate", "Emergency", "Severe asthma, torsades, hypomagnesaemia", "25–50 mg/kg IV slowly", "25–75 mg/kg IV over 20 min", "2 g/dose", "Hypotension, respiratory depression. Calcium at bedside."],
+ ["Acetylcysteine", "Emergency", "Paracetamol poisoning", "Specialist advice only", "IV 150 mg/kg over 1 h, then 50 mg/kg over 4 h, then 100 mg/kg over 16 h", "Dose weight capped: check protocol", "Anaphylactoid reaction. Adjust fluid volume to weight."],
+ ["Activated Charcoal", "Emergency", "Recent toxic ingestion", "Not recommended", "PO/NG 1 g/kg once", "50 g/dose", "Protected airway only. Not for iron, alcohols, corrosives, hydrocarbons."],
+ ["Ketamine (bolus)", "Sedation & airway", "Procedural sedation, intubation", "Specialist advice only", "IV 1–2 mg/kg; IM 4–5 mg/kg", "Check reference", "Laryngospasm, emergence, secretions. Airway-trained staff."],
+ ["Fentanyl (bolus)", "Sedation & airway", "Analgesia, intubation", "1–2 mcg/kg IV slowly", "1–2 mcg/kg IV slowly over 3–5 min", "50–100 mcg/dose", "MICROGRAMS. Chest wall rigidity if rapid. Apnoea."],
+ ["Morphine", "Sedation & airway", "Severe pain", "0.05 mg/kg IV/SC q4–6h, monitored", "0.05–0.1 mg/kg IV q2–4h", "5 mg/dose initially", "Respiratory depression. Reduce in renal failure."],
+ ["Midazolam (bolus)", "Sedation & airway", "Seizures, sedation", "Caution: hypotension, myoclonus", "Sedation IV 0.05–0.1 mg/kg; seizure IM/intranasal 0.2 mg/kg, buccal 0.3 mg/kg", "10 mg/dose (seizure)", "Apnoea, especially with opioids."],
+ ["Rocuronium", "Sedation & airway", "Intubation", "Specialist advice only", "0.6–1.2 mg/kg IV", "Check reference", "Paralysis without sedation. Prolonged at higher dose."],
+ ["Suxamethonium", "Sedation & airway", "Rapid-sequence intubation", "2 mg/kg IV", "IV infant 2 mg/kg, older child 1 mg/kg; IM 4 mg/kg", "150 mg/dose", "Hyperkalaemia (burns, crush, myopathy), malignant hyperthermia, bradycardia."],
+ ["Vecuronium", "Sedation & airway", "Paralysis for ventilation", "0.1 mg/kg IV", "0.1 mg/kg IV", "10 mg/dose", "Sedate first. Prolonged effect in neonates."],
+ ["Phenobarbitone", "Anticonvulsant", "Neonatal seizures, status", "Load 20 mg/kg IV; further 10 mg/kg, total 40 mg/kg. Maintenance 3–5 mg/kg/day", "Load 15–20 mg/kg IV; maintenance 3–5 mg/kg/day div q12–24h", "1 g/loading dose", "Respiratory depression, hypotension."],
+ ["Phenytoin", "Anticonvulsant", "Status epilepticus", "Load 15–20 mg/kg IV; maintenance by level", "Load 20 mg/kg IV at ≤1 mg/kg/min; maintenance 5–8 mg/kg/day div q8–12h", "Check local maximum load (1–1.5 g)", "ECG/BP monitoring. Saline only. Extravasation injury."],
+ ["Levetiracetam", "Anticonvulsant", "Status, epilepsy", "Load 40–60 mg/kg IV; maintenance 20–60 mg/kg/day, div q8–12h", "Load 40–60 mg/kg IV over 5–15 min; maintenance 20–60 mg/kg/day div q12h", "4.5 g load; 3 g/day maintenance", "Irritability. Adjust in renal failure."],
+ ["Sodium Valproate", "Anticonvulsant", "Generalised epilepsy, status", "Avoid", "Load 20–40 mg/kg IV; maintenance start 10–15 mg/kg/day, up to 60 mg/kg/day div q8–12h", "3 g load", "Hepatotoxic, especially <2 y or metabolic/mitochondrial disease. Teratogenic. Interacts with meropenem."],
+ ["Lorazepam", "Anticonvulsant", "Acute seizure", "0.05–0.1 mg/kg IV slowly", "0.1 mg/kg IV; may repeat once", "4 mg/dose", "Respiratory depression."],
+ ["Diazepam", "Anticonvulsant", "Acute seizure", "Not preferred", "IV 0.15–0.2 mg/kg; PR 2–5 y 0.5 mg/kg, 6–11 y 0.3 mg/kg, ≥12 y 0.2 mg/kg", "10 mg/dose IV; 20 mg/dose PR", "Respiratory depression."],
+ ["Carbamazepine", "Anticonvulsant", "Focal epilepsy", "Specialist advice only", "PO start 5–10 mg/kg/day, increase to 10–20 mg/kg/day div q8–12h", "Usually 1 g/day (6–15 y)", "Rash/SJS, hyponatraemia. Worsens absence and myoclonic seizures."],
+ ["Clobazam", "Anticonvulsant", "Adjunct epilepsy, febrile seizure prophylaxis", "Specialist advice only", "PO start 0.1–0.2 mg/kg/day, titrate to 0.5–1 mg/kg/day div q12h", "≤30 kg 20 mg/day; >30 kg 40 mg/day", "Sedation, tolerance, secretions."],
+ ["Topiramate", "Anticonvulsant", "Epilepsy, infantile spasms", "Specialist advice only", "PO start 0.5–1 mg/kg/day, titrate to 5–9 mg/kg/day div q12h", "Check reference", "Acidosis, stones, reduced sweating, glaucoma."],
+ ["Pyridoxine", "Anticonvulsant", "Pyridoxine-dependent epilepsy, isoniazid toxicity", "100 mg IV with cardiorespiratory monitoring", "Isoniazid overdose 70 mg/kg IV; dependent epilepsy maintenance 15–30 mg/kg/day", "5 g (overdose)", "Apnoea after first dose in neonates. Neuropathy with long high dose."],
+ ["Salbutamol (nebulised)", "Respiratory & allergy", "Acute asthma, hyperkalaemia", "Specialist advice only", "0.15 mg/kg/dose (minimum 2.5 mg) q20 min × 3, then as needed", "5 mg/dose", "Low K⁺, tachycardia. Current Drug Ref tab says minimum 1.25 mg."],
+ ["Ipratropium (nebulised)", "Respiratory & allergy", "Moderate/severe acute asthma", "Specialist advice only", "<20 kg 250 mcg; ≥20 kg 500 mcg, q20 min × 3", "500 mcg/dose", "Give with salbutamol."],
+ ["Budesonide (nebulised)", "Respiratory & allergy", "Asthma controller, croup", "Specialist advice only", "Asthma 0.5–1 mg/day, once or div q12h; croup 2 mg once", "2 mg/dose", "Oral thrush: wipe face, rinse mouth."],
+ ["Aminophylline", "Respiratory & allergy", "Severe asthma unresponsive to first line", "Caffeine preferred for apnoea", "Load 5–6 mg/kg IV over 20–30 min; infusion 0.5–1 mg/kg/h by age and level", "500 mg load", "Narrow margin: arrhythmia, seizures. Omit load if on theophylline."],
+ ["Caffeine Citrate", "Respiratory & allergy", "Apnoea of prematurity", "Load 20 mg/kg IV/PO; maintenance 5–10 mg/kg q24h", "Not applicable", "Check reference", "Dose is caffeine CITRATE (twice caffeine base). Tachycardia."],
+ ["Montelukast", "Respiratory & allergy", "Asthma, allergic rhinitis", "Not recommended", "PO at night: 6 mo–5 y 4 mg; 6–14 y 5 mg; ≥15 y 10 mg", "10 mg/day", "Neuropsychiatric effects: warn parents."],
+ ["Cetirizine", "Respiratory & allergy", "Allergic rhinitis, urticaria", "Not recommended", "PO 6 mo–<2 y 2.5 mg q24h; 2–5 y 2.5–5 mg/day; ≥6 y 5–10 mg/day", "10 mg/day", "Drowsiness. Reduce in renal failure."],
+ ["Chlorphenamine", "Respiratory & allergy", "Allergy", "Contraindicated", "PO 1–<2 y 1 mg q12h; 2–5 y 1 mg q4–6h; 6–11 y 2 mg q4–6h; ≥12 y 4 mg q4–6h", "6 mg/day (2–5 y); 12 mg/day (6–11 y); 24 mg/day (≥12 y)", "Sedation. Not a treatment for anaphylaxis."],
+ ["Prednisolone", "Steroid", "Asthma, nephrotic syndrome", "Specialist advice only", "Asthma 1–2 mg/kg/day × 3–5 d; nephrotic 60 mg/m²/day (about 2 mg/kg/day)", "40 mg/day asthma; 60 mg/day nephrotic", "Hypertension, infection, adrenal suppression."],
+ ["Methylprednisolone", "Steroid", "Severe asthma, immune disease", "Specialist advice only", "Asthma 1–2 mg/kg/day IV; pulse 10–30 mg/kg/day IV over ≥1 h", "1 g/day (pulse)", "BP, glucose, arrhythmia during pulse."],
+ ["Dexamethasone", "Steroid", "Croup, meningitis, airway oedema", "Specialist advice only", "Croup 0.15–0.6 mg/kg once; meningitis 0.15 mg/kg q6h × 2–4 d", "10–16 mg/dose (croup)", "In meningitis give before or with first antibiotic."],
+ ["Hydrocortisone", "Steroid", "Adrenal crisis, refractory shock, asthma", "Hypotension: 1 mg/kg IV q8h (specialist advice)", "Crisis 50–100 mg/m² IV stat, then 50–100 mg/m²/day div q6h; asthma 4 mg/kg q6h", "100 mg/dose", "Do not delay in suspected adrenal crisis."],
+ ["Ondansetron", "Gastrointestinal", "Vomiting", "Not recommended", "IV 0.1–0.15 mg/kg; gastroenteritis PO once: 8–15 kg 2 mg, >15–30 kg 4 mg, >30 kg 8 mg", "8 mg/dose", "QT prolongation. Do not repeat routinely in gastroenteritis."],
+ ["Omeprazole", "Gastrointestinal", "Reflux oesophagitis, ulcer", "Specialist advice only", "PO 1 mg/kg q24h (range 0.7–3.3 mg/kg/day)", "20–40 mg/day", "Infection risk with long use."],
+ ["Domperidone", "Gastrointestinal", "Vomiting, reflux (limited role)", "Avoid", "PO 0.25 mg/kg up to three times daily, short course", "10 mg/dose, 30 mg/day", "QT prolongation, arrhythmia. Restricted in many countries."],
+ ["Lactulose", "Gastrointestinal", "Constipation, hepatic encephalopathy", "Check reference", "PO 1–2 mL/kg/day div q12–24h, titrate", "Check reference", "Bloating."],
+ ["Polyethylene Glycol 3350", "Gastrointestinal", "Constipation", "Not recommended", "PO maintenance 0.4–0.8 g/kg/day; disimpaction 1–1.5 g/kg/day × 3–6 d", "Check reference", "Exclude obstruction."],
+ ["Oral Rehydration Solution", "Gastrointestinal", "Dehydration", "Continue breastfeeding; assess closely", "Some dehydration: 75 mL/kg over 4 h; then 10 mL/kg per loose stool", "By assessment", "Low-osmolarity ORS. Severe dehydration needs IV fluid."],
+ ["Zinc", "Gastrointestinal", "Acute diarrhoea", "10 mg/day", "PO <6 mo 10 mg/day; ≥6 mo 20 mg/day, 10–14 d", "20 mg/day", "ELEMENTAL zinc. Vomiting."],
+ ["Ursodeoxycholic Acid", "Gastrointestinal", "Cholestasis", "10–20 mg/kg/day div q8–12h", "PO 10–20 mg/kg/day div q8–12h; up to 30 mg/kg/day", "Check reference", "Not in complete biliary obstruction."],
+ ["Octreotide", "Gastrointestinal", "Variceal bleeding, hyperinsulinism", "Specialist advice only", "Bleeding: 1–2 mcg/kg IV bolus, then 1–2 mcg/kg/h", "50 mcg/h usual", "MICROGRAMS. Glucose changes; NEC risk in neonates."],
+ ["Furosemide", "Cardiac & renal", "Oedema, heart failure", "1 mg/kg IV/PO q12–24h", "IV 0.5–1 mg/kg q6–12h; PO 1–2 mg/kg q6–12h", "Neonate 2 mg/kg/dose; child usual start 40 mg/dose", "Low K⁺, ototoxic if rapid. Current Drug Ref tab lists 6 mg/kg maximum."],
+ ["Spironolactone", "Cardiac & renal", "Heart failure, ascites", "1–2 mg/kg/day div q12–24h", "PO 1–3 mg/kg/day div q12–24h", "100 mg/day", "Hyperkalaemia, gynaecomastia."],
+ ["Captopril", "Cardiac & renal", "Heart failure, hypertension", "0.01–0.05 mg/kg/dose q8–12h; start lowest", "Infant start 0.1 mg/kg q8h; child start 0.3 mg/kg q8h; titrate", "6 mg/kg/day", "First-dose hypotension, AKI, high K⁺. Avoid in bilateral renal artery stenosis."],
+ ["Enalapril", "Cardiac & renal", "Heart failure, hypertension", "Specialist advice only", "PO start 0.08–0.1 mg/kg/day div q12–24h; titrate to 0.5 mg/kg/day", "5 mg/day at start; 40 mg/day", "As captopril. Teratogenic."],
+ ["Amlodipine", "Cardiac & renal", "Hypertension", "Specialist advice only", "PO start 0.05–0.1 mg/kg q24h, titrate", "5–10 mg/day", "Oedema, gum hypertrophy."],
+ ["Nifedipine (immediate release)", "Cardiac & renal", "Severe hypertension", "Not recommended", "PO 0.25 mg/kg/dose q4–6h; up to 0.5 mg/kg", "10 mg/dose", "Unpredictable BP fall. Avoid sublingual use."],
+ ["Hydralazine", "Cardiac & renal", "Severe hypertension", "Specialist advice only", "IV 0.1–0.2 mg/kg q4–6h", "20 mg/dose", "Reflex tachycardia."],
+ ["Labetalol (bolus)", "Cardiac & renal", "Hypertensive emergency", "Specialist advice only", "IV 0.2–1 mg/kg over 2 min", "40 mg/dose", "Contraindicated in asthma, heart block, heart failure."],
+ ["Propranolol", "Cardiac & renal", "Arrhythmia, haemangioma, migraine", "Specialist advice only", "PO start 0.5–1 mg/kg/day div q8–12h; haemangioma target 2–3 mg/kg/day", "Check reference", "Hypoglycaemia: give with feeds, hold if fasting. Avoid in asthma."],
+ ["Digoxin", "Cardiac & renal", "Heart failure, SVT", "Take load and maintenance from reference by gestation", "Maintenance about 5–10 mcg/kg/day PO div q12h; take LOADING dose from reference by age", "250 mcg/day usual", "HIGH RISK: MICROGRAMS. IV dose lower than oral. Reduce in renal failure or low K⁺."],
+ ["Sildenafil (oral)", "Cardiac & renal", "Pulmonary hypertension", "0.5–1 mg/kg q6–8h", "≥1 y: ≤20 kg 10 mg q8h; >20 kg 20 mg q8h", "20 mg/dose", "Contraindicated with nitrates. Hypotension."],
+ ["Potassium Chloride", "Cardiac & renal", "Hypokalaemia", "1–2 mEq/kg/day in fluids", "PO 1–4 mEq/kg/day divided; IV correction 0.5–1 mEq/kg over 1–2 h", "IV 0.5 mEq/kg/h usual; 1 mEq/kg/h in ICU with ECG", "NEVER IV push or undiluted: cardiac arrest."],
+ ["Paracetamol", "Analgesic", "Pain, fever, PDA", "PO 10–15 mg/kg q6–8h; PDA 15 mg/kg q6h × 3–7 d", "PO 10–15 mg/kg q4–6h; IV: check weight-specific product dose", "75 mg/kg/day, up to 4 g/day; lower in neonates", "Hepatotoxic. Tenfold errors with IV form (10 mg/mL)."],
+ ["Ibuprofen", "Analgesic", "Pain, fever, PDA", "PDA: 10 mg/kg, then 5 mg/kg at 24 and 48 h", "≥3–6 mo: PO 5–10 mg/kg q6–8h", "400 mg/dose, 40 mg/kg/day", "Avoid in dehydration, renal disease, dengue, varicella, bleeding."],
+ ["Aspirin", "Analgesic", "Kawasaki disease", "Not recommended", "Acute 30–50 mg/kg/day (some use 80–100) div q6h; then 3–5 mg/kg q24h", "4 g/day", "Reye syndrome: avoid with influenza or varicella."],
+ ["Vitamin K1 (Phytomenadione)", "Haematology", "Newborn prophylaxis, bleeding", "IM ≥1.5 kg 1 mg; <1.5 kg 0.3–0.5 mg/kg; bleeding 1–2 mg slow IV", "Bleeding/warfarin reversal: check reference", "10 mg/dose", "Slow IV: anaphylactoid reaction."],
+ ["Iron (oral)", "Haematology", "Iron deficiency", "Preterm prophylaxis 2–4 mg/kg/day elemental", "PO 3–6 mg/kg/day ELEMENTAL, once or divided", "Check reference", "Dose by ELEMENTAL iron. Fatal in overdose: store safely."],
+ ["Folic Acid", "Haematology", "Folate deficiency, haemolytic anaemia", "Check reference", "PO 0.5–1 mg q24h", "Check reference", "Exclude B12 deficiency."],
+ ["Tranexamic Acid", "Haematology", "Bleeding, trauma", "Specialist advice only", "Trauma: 15 mg/kg IV over 10 min, then 2 mg/kg/h; PO 15–25 mg/kg q8h", "1 g IV load; 1.5 g/dose PO", "Seizures at high dose. Avoid in upper-tract haematuria."],
+ ["Heparin (unfractionated)", "Haematology", "Venous thrombosis", "28 units/kg/h; load by specialist", "Load 75 units/kg over 10 min; then <1 y 28 units/kg/h, ≥1 y 20 units/kg/h", "5,000 units load", "HIGH RISK: vial strengths vary. Monitor anti-Xa/APTT, platelets."],
+ ["Enoxaparin", "Haematology", "Venous thrombosis", "1.5 mg/kg SC q12h; preterm may differ", "<2 mo 1.5 mg/kg q12h; ≥2 mo 1 mg/kg q12h; prophylaxis half that dose", "Check reference", "Anti-Xa 0.5–1 unit/mL at 4–6 h. Reduce in renal failure."],
+ ["Desferrioxamine", "Haematology", "Iron poisoning, transfusion overload", "Specialist advice only", "Poisoning 15 mg/kg/h IV; chronic 20–40 mg/kg SC over 8–12 h, 5 nights/week", "6 g/day (poisoning)", "Hypotension if rapid. Yersinia sepsis. Eye and hearing checks."],
+ ["Deferasirox", "Haematology", "Transfusion iron overload", "Not recommended", "≥2 y: dispersible tablet 20 mg/kg q24h; film-coated tablet 14 mg/kg q24h", "40 mg/kg/day dispersible; 28 mg/kg/day film-coated", "Forms are NOT interchangeable. Renal, hepatic, GI bleeding."],
+ ["Immunoglobulin (IVIG)", "Haematology", "Kawasaki, ITP, haemolytic disease", "Isoimmune jaundice 0.5–1 g/kg over 2–4 h", "Kawasaki 2 g/kg once over 10–12 h; ITP 0.8–1 g/kg once", "Check product", "Haemolysis, thrombosis, aseptic meningitis. Delay live vaccines."],
+ ["Levothyroxine", "Endocrine & vitamins", "Hypothyroidism", "10–15 mcg/kg PO q24h", "PO 6–12 mo 6–8, 1–5 y 5–6, 6–12 y 4–5, >12 y 2–3 mcg/kg q24h", "By TSH/T4", "MICROGRAMS. Separate from iron, calcium and soy."],
+ ["Vitamin D3", "Endocrine & vitamins", "Prophylaxis, rickets", "400 IU/day", "Prophylaxis 400–600 IU/day; rickets <1 y 2,000, 1–12 y 3,000–6,000, >12 y 6,000 IU/day × 12 weeks, with calcium", "By age", "Check IU per mL: products vary widely. Hypercalcaemia."],
+ ["Vitamin A", "Endocrine & vitamins", "Measles, deficiency", "50,000 IU/day × 2 d (<6 mo)", "Measles, daily × 2 d: <6 mo 50,000, 6–11 mo 100,000, ≥12 mo 200,000 IU", "200,000 IU/dose", "Raised ICP. Third dose at 2–6 weeks if eye signs."]
+];
+// To approve a drug, after correcting its line above, add for example:
+//   "Drug name": {source:"Book, edition, page", reviewer:"Name", date:"YYYY-MM-DD"},
+const VERIFIED={
+};
+// Drafts appear only in a review copy (?draft in the address, or <html data-draft>)
+const SHOW_DRAFTS=/[?&]draft\b/.test(location.search)||document.documentElement.hasAttribute('data-draft');
+
 // Pristine copy of the page, taken before init() modifies the DOM (used by savePage)
 const PAGE_SRC='<!DOCTYPE html>\n'+document.documentElement.outerHTML;
 
@@ -652,6 +807,7 @@ function init(){
   loadDrug('picu');
   calcGIR();
   renderDrugs('');
+  initFormulary();
 }
 
 // ═══════════════════════════════════════════════════════
@@ -662,7 +818,7 @@ function sw(id,el){
   document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
   document.getElementById('tab-'+id).classList.add('active');
   el.classList.add('active');
-  document.getElementById('wbar').style.display=id==='drugs'?'none':'flex';
+  document.getElementById('wbar').style.display=(id==='drugs'||id==='formulary')?'none':'flex';
 }
 
 // ═══════════════════════════════════════════════════════
@@ -1011,6 +1167,45 @@ function renderDrugs(q){
       <div class="drug-dose">${d.dose}</div>
       <div class="drug-notes">${d.notes}</div>
     </div>`).join('')||'<div class="drug-card">No matching drug found.</div>';
+}
+
+function esc(t){
+  return t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function visibleFormulary(){
+  return FORMULARY.map((d,i)=>({d,no:i+1,ok:VERIFIED[d[0]]})).filter(x=>x.ok||SHOW_DRAFTS);
+}
+function initFormulary(){
+  const vis=visibleFormulary();
+  document.getElementById('tabbtn-formulary').style.display=vis.length?'':'none';
+  document.getElementById('frm-warn').style.display=vis.some(x=>!x.ok)?'block':'none';
+  [...new Set(vis.map(x=>x.d[1]))].forEach(c=>{
+    const o=document.createElement('option');
+    o.value=o.textContent=c;
+    document.getElementById('fcat').appendChild(o);
+  });
+  renderFormulary();
+}
+function renderFormulary(){
+  const q=document.getElementById('fsrch').value.trim().toLowerCase();
+  const cat=document.getElementById('fcat').value;
+  const rows=visibleFormulary().filter(x=>(!cat||x.d[1]===cat)&&(!q||x.d.join(' ').toLowerCase().includes(q)));
+  document.getElementById('flist').innerHTML=rows.map(({d,no,ok})=>{
+    const [name,c,ind,neo,child,max,caution]=d.map(esc);
+    return `
+    <div class="drug-card ${ok?'':'draft'}">
+      <div class="drug-card-name">
+        <span>${no}. ${name}</span>
+        <span class="fbadge ${ok?'ok':''}">${ok?'VERIFIED':'NOT VERIFIED'}</span>
+      </div>
+      <div class="frm-row"><span class="dcat">${c}</span> ${ind}</div>
+      <div class="frm-row"><b>Neonate:</b> ${neo}</div>
+      <div class="frm-row"><b>Child:</b> ${child}</div>
+      <div class="frm-row"><b>Maximum:</b> ${max}</div>
+      <div class="drug-notes">${caution}</div>
+      ${ok?`<div class="frm-row" style="margin:6px 0 0">Source: ${esc(ok.source)} · ${esc(ok.reviewer)} · ${esc(ok.date)}</div>`:''}
+    </div>`;
+  }).join('')||'<div class="drug-card">No matching drug found.</div>';
 }
 
 function savePage(){

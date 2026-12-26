@@ -9,7 +9,7 @@ const vm = require('node:vm');
 
 const HTML = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 
-function loadApp() {
+function loadApp({ search = '', edit = s => s } = {}) {
   const els = {};
   const element = () => ({
     value: '', textContent: '', innerHTML: '', className: '', style: {},
@@ -24,15 +24,18 @@ function loadApp() {
   for (const [, id, body] of HTML.matchAll(/<select id="(gir-[^"]+)"[^>]*>([\s\S]*?)<\/select>/g)) {
     els[id].value = body.match(/value="(\d+)" selected/)[1];
   }
+  els.fcat.appendChild = () => {}; // starts on "All categories", like the real page
   const document = {
-    documentElement: { outerHTML: '' },
+    documentElement: { outerHTML: '', hasAttribute: () => false },
     getElementById: id => els[id] || assert.fail(`page has no element "${id}"`),
     createElement: element, querySelectorAll: () => [], addEventListener() {},
   };
   const script = HTML.match(/<script>([\s\S]*)<\/script>/)[1];
   const app = vm.runInNewContext(
-    script + '\n;({DRUGS,S,coreCalc,calc,calcGIR,recalcAll,loadDrug,setVial,setVialCustom,setMode,onDoseInput})',
-    { document, setTimeout, URL, Blob });
+    edit(script) + '\n;({FORMULARY,VERIFIED,DRUGS,S,coreCalc,calc,calcGIR,recalcAll,loadDrug,setVial,setVialCustom,setMode,onDoseInput})',
+    { document, location: { search }, setTimeout, URL, Blob });
+  app.html = id => els[id].innerHTML;
+  app.shown = id => els[id].style.display !== 'none';
   const text = id => els[id].textContent;
   return {
     ...app, text,
@@ -196,4 +199,40 @@ test('GIR mix and advice', () => {
   assert.match(a.text('gir-err'), /increase flow rate, or reduce GIR/);
   a.gir({ tgt: 6, extra: -100 });
   assert.match(a.text('gir-err'), /cannot be negative/);
+});
+
+test('unverified formulary drugs are never shown to users', () => {
+  const a = loadApp();
+  for (const d of a.FORMULARY) {
+    if (!a.VERIFIED[d[0]]) assert.ok(!a.html('flist').includes(`. ${d[0]}</span>`), d[0]);
+  }
+  assert.ok(!a.html('flist').includes('NOT VERIFIED'));
+  assert.equal(a.shown('tabbtn-formulary'), Object.keys(a.VERIFIED).length > 0);
+});
+
+test('the review copy labels every unverified drug', () => {
+  const a = loadApp({ search: '?draft' });
+  const unverified = a.FORMULARY.filter(d => !a.VERIFIED[d[0]]).length;
+  assert.equal(a.html('flist').split('NOT VERIFIED').length - 1, unverified);
+  assert.equal(a.shown('frm-warn'), unverified > 0);
+});
+
+test('approving one drug shows only that drug, with its source', () => {
+  const a = loadApp({ edit: s => s.replace('const VERIFIED={',
+    'const VERIFIED={"Zinc":{source:"Test book p1",reviewer:"Tester",date:"2026-01-01"},') });
+  assert.ok(a.shown('tabbtn-formulary'));
+  assert.match(a.html('flist'), /Zinc<[\s\S]*Test book p1/);
+  assert.ok(!a.html('flist').includes('Digoxin'));
+});
+
+test('formulary entries are complete and approvals name a source', () => {
+  const { FORMULARY, VERIFIED } = loadApp();
+  const names = FORMULARY.map(d => d[0]);
+  assert.equal(new Set(names).size, names.length, 'duplicate drug');
+  for (const d of FORMULARY) assert.ok(d.length === 7 && d.every(x => x.trim()), d[0]);
+  for (const [name, v] of Object.entries(VERIFIED)) {
+    assert.ok(names.includes(name), `${name} is not in the formulary`);
+    assert.ok(v.source && v.reviewer, `${name} needs a source and reviewer`);
+    assert.match(v.date, /^\d{4}-\d{2}-\d{2}$/, name);
+  }
 });
