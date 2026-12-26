@@ -264,6 +264,8 @@ test('emergency doses the reviewer chose are the ones shown', () => {
   assert.match(row('Dextrose 10% (bolus)')[3], /^IV 2 mL\/kg of 10% dextrose/);
   assert.match(row('Rocuronium')[4], /Infant IV 0\.5 mg\/kg\. 3 mo–14 y: 0\.6 mg\/kg/);
   assert.match(row('Adrenaline (cardiac arrest)')[4], /IV\/IO 0\.01 mg\/kg \(0\.1 mL\/kg of 0\.1 mg\/mL\)/);
+  assert.match(row('Morphine')[4], />6 mo: IV 0\.05–0\.1 mg\/kg q2–4h/);
+  assert.ok(HTML.includes('<b>IV bolus, over 6 mo:</b> 0.05–0.1 mg/kg q2–4h'));
   assert.match(row('Vasopressin (infusion)')[4], /0\.00017–0\.002 units\/kg\/min/);
   assert.ok(HTML.includes('Naloxone: full reversal 0.1 mg/kg (max 2 mg)'));
 });
