@@ -1,0 +1,199 @@
+// Dose safety tests. Run with: node --test tests/dose.test.js
+// Loads the real script from index.html with a minimal stand-in for the page,
+// then checks what the user would see. No packages needed.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const HTML = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+
+function loadApp() {
+  const els = {};
+  const element = () => ({
+    value: '', textContent: '', innerHTML: '', className: '', style: {},
+    classList: { add() {}, remove() {}, toggle() {} },
+    appendChild(o) { if (!this.value) this.value = o.value; },
+  });
+  // Real ids and starting values from the page
+  for (const [tag, id] of HTML.matchAll(/<\w+[^>]*\bid="([^"$]+)"[^>]*>/g)) {
+    els[id] = element();
+    els[id].value = (tag.match(/\bvalue="([^"]*)"/) || [, ''])[1];
+  }
+  for (const [, id, body] of HTML.matchAll(/<select id="(gir-[^"]+)"[^>]*>([\s\S]*?)<\/select>/g)) {
+    els[id].value = body.match(/value="(\d+)" selected/)[1];
+  }
+  const document = {
+    documentElement: { outerHTML: '' },
+    getElementById: id => els[id] || assert.fail(`page has no element "${id}"`),
+    createElement: element, querySelectorAll: () => [], addEventListener() {},
+  };
+  const script = HTML.match(/<script>([\s\S]*)<\/script>/)[1];
+  const app = vm.runInNewContext(
+    script + '\n;({DRUGS,S,coreCalc,calc,calcGIR,recalcAll,loadDrug,setVial,setVialCustom,setMode,onDoseInput})',
+    { document, setTimeout, URL, Blob });
+  const text = id => els[id].textContent;
+  return {
+    ...app, text,
+    set(id, v) { els[id].value = String(v); },
+    weight(w) { els.wt.value = String(w); app.recalcAll(); },
+    drug(tab, name) { els['drug-' + tab].value = name; app.loadDrug(tab); },
+    dose(tab, v) { els['dinp-' + tab].value = String(v); app.onDoseInput(tab); },
+    custom(tab, vol, rate) {
+      els['cvol-' + tab].value = String(vol); els['crate-' + tab].value = String(rate);
+      app.setMode(tab, 'custom');
+    },
+    gir(o) { for (const k in o) els['gir-' + k].value = String(o[k]); app.calcGIR(); },
+    noRecipe(tab) {
+      assert.equal(text('r-drug-' + tab), '—');
+      assert.equal(text('r-ns-' + tab), '—');
+      assert.equal(text('cdose-' + tab), '—');
+      assert.doesNotMatch(text('pump-' + tab), /mL\/hr/);
+    },
+  };
+}
+
+// Written out by hand, separately from the app: [dose unit, vial unit,
+// vial units per dose unit]. A new drug must be added here to pass.
+const UNITS = {
+  'Adrenaline':          ['mcg/kg/min', 'mg', 0.001],
+  'Noradrenaline':       ['mcg/kg/min', 'mg', 0.001],
+  'Dopamine':            ['mcg/kg/min', 'mg', 0.001],
+  'Dobutamine':          ['mcg/kg/min', 'mg', 0.001],
+  'Milrinone':           ['mcg/kg/min', 'mg', 0.001],
+  'PGE1 (Alprostadil)':  ['mcg/kg/min', 'mcg', 1],
+  'Fentanyl':            ['mcg/kg/hr', 'mcg', 1],
+  'Midazolam':           ['mg/kg/hr', 'mg', 1],
+  'Ketamine':            ['mg/kg/hr', 'mg', 1],
+  'Furosemide':          ['mg/kg/hr', 'mg', 1],
+  'Sildenafil':          ['mg/kg/hr', 'mg', 1],
+  'Labetalol':           ['mg/kg/hr', 'mg', 1],
+  'Insulin (Regular)':   ['units/kg/hr', 'units', 1],
+};
+const SYRINGES = [['nicu', 12, 1], ['picu', 50, 2]];
+
+test('every infusion drug has its units listed in this test', () => {
+  const { DRUGS } = loadApp();
+  assert.deepEqual(Object.keys(DRUGS).sort(), Object.keys(UNITS).sort());
+  for (const [name, [doseUnit, vialUnit]] of Object.entries(UNITS)) {
+    assert.equal(DRUGS[name].unit, doseUnit, name);
+    assert.equal(DRUGS[name].prepUnit, vialUnit, name);
+  }
+});
+
+test('every recipe delivers the prescribed dose', () => {
+  const { DRUGS, coreCalc } = loadApp();
+  for (const [name, d] of Object.entries(DRUGS)) {
+    const [doseUnit, , factor] = UNITS[name];
+    const minutes = doseUnit.endsWith('/min') ? 60 : 1;
+    for (const [, size, rate] of SYRINGES)
+      for (const w of [0.5, 1, 3, 10, 20, 50])
+        for (const { v: conc } of d.vials)
+          for (const dose of [d.doseMin, d.doseDef, d.doseMax]) {
+            const r = coreCalc(d, dose, w, conc, size, rate);
+            const delivered = r.drugVol * conc / size * r.rate / w / minutes / factor;
+            const label = `${name} ${dose} ${doseUnit}, ${w} kg, ${conc}/mL, ${size} mL`;
+            assert.ok(Math.abs(delivered / dose - 1) < 1e-6, `${label}: delivers ${delivered}`);
+            assert.ok(Math.abs(r.drugVol + r.nsVol - size) < 1e-6, `${label}: wrong total volume`);
+          }
+  }
+});
+
+// Worked by hand: dose x weight x (60 if per min) x syringe / rate / vial strength
+const WORKED = [
+  // tab, drug, vial, kg, dose, drug volume, amount
+  ['nicu', 'PGE1 (Alprostadil)', 500, 3, 0.05, '0.22 mL', '(108.0 mcg total)'],
+  ['nicu', 'PGE1 (Alprostadil)', 10, 3, 0.05, '10.80 mL', '(108.0 mcg total)'],
+  ['picu', 'PGE1 (Alprostadil)', 500, 4, 0.1, '1.20 mL', '(600.0 mcg total)'],
+  ['nicu', 'Adrenaline', 1, 3, 0.1, '0.22 mL', '(0.22 mg total)'],
+  ['picu', 'Noradrenaline', 2, 10, 0.1, '0.75 mL', '(1.50 mg total)'],
+  ['nicu', 'Dopamine', 40, 2, 10, '0.36 mL', '(14.40 mg total)'],
+  ['picu', 'Milrinone', 1, 10, 0.5, '7.50 mL', '(7.50 mg total)'],
+  ['nicu', 'Fentanyl', 50, 3, 1, '0.72 mL', '(36.0 mcg total)'],
+  ['picu', 'Midazolam', 5, 20, 0.1, '10.00 mL', '(50.00 mg total)'],
+  ['picu', 'Insulin (Regular)', 1, 20, 0.1, '50.00 mL', '(50.00 units total)'],
+];
+for (const [tab, drug, vial, kg, dose, volume, amount] of WORKED) {
+  test(`shows ${volume} for ${drug} ${dose}, ${kg} kg, ${vial}/mL (${tab})`, () => {
+    const a = loadApp();
+    a.weight(kg); a.drug(tab, drug); a.setVial(tab, vial); a.dose(tab, dose);
+    assert.equal(a.text('r-drug-' + tab), volume);
+    assert.equal(a.text('r-mg-' + tab), amount);
+  });
+}
+
+test('undiluted drug is run at the rate that gives the dose', () => {
+  const a = loadApp(); // 0.1 mg/kg/hr x 50 kg = 5 mg/hr = 5 mL/hr of 1 mg/mL
+  a.weight(50); a.drug('picu', 'Midazolam'); a.setVial('picu', 1); a.dose('picu', 0.1);
+  assert.match(a.text('pump-picu'), /UNDILUTED — Run at 5\.00 mL\/hr/);
+});
+
+test('Custom mode reports the delivered dose', () => {
+  const a = loadApp();
+  a.weight(3); a.drug('nicu', 'PGE1 (Alprostadil)'); a.custom('nicu', 0.216, 1);
+  assert.equal(a.text('cdose-nicu'), '0.0500');
+  assert.equal(a.text('warn-nicu'), '');
+  a.drug('nicu', 'Adrenaline'); a.custom('nicu', 0.216, 1);
+  assert.equal(a.text('cdose-nicu'), '0.1000');
+});
+
+test('Custom mode warns outside the range and refuses an overfilled syringe', () => {
+  const a = loadApp();
+  a.weight(3); a.drug('nicu', 'Adrenaline');
+  a.custom('nicu', 12, 5); assert.match(a.text('warn-nicu'), /ABOVE/);
+  a.custom('nicu', 0.01, 1); assert.match(a.text('warn-nicu'), /BELOW/);
+  for (const [vol, rate] of [[20, 1], [0, 1], [-1, 1], [1, 0]]) {
+    a.custom('nicu', vol, rate); a.noRecipe('nicu');
+  }
+});
+
+test('no recipe without a plausible weight', () => {
+  const a = loadApp();
+  a.noRecipe('nicu'); a.noRecipe('picu'); // weight starts blank
+  for (const w of ['', 0, -3, 0.01, 1200]) { a.weight(w); a.noRecipe('nicu'); a.noRecipe('picu'); }
+  a.weight(12);
+  assert.match(a.text('warn-nicu'), /unusually heavy/);
+  assert.equal(a.text('warn-picu'), '');
+});
+
+test('out-of-range doses are refused and valid doses shown unrounded', () => {
+  const a = loadApp();
+  a.weight(3); a.drug('nicu', 'Adrenaline');
+  for (const v of [5, 0.001, '']) { a.dose('nicu', v); a.noRecipe('nicu'); }
+  a.dose('nicu', 0.025); assert.equal(a.text('dbig-nicu'), '0.025');
+  a.drug('nicu', 'Dopamine'); a.dose('nicu', 7.5);
+  assert.equal(a.text('dbig-nicu'), '7.5');
+});
+
+test('clearing a custom vial strength never keeps the old one', () => {
+  const a = loadApp();
+  a.weight(3); a.drug('nicu', 'Dopamine'); a.setVialCustom('nicu', '20'); // 5 mcg/kg/min = 10.8 mg
+  assert.equal(a.text('r-drug-nicu'), '0.54 mL');
+  a.setVialCustom('nicu', ''); a.noRecipe('nicu');
+});
+
+test('warns when the drug volume is too small to measure', () => {
+  const a = loadApp();
+  a.weight(1); a.drug('nicu', 'Insulin (Regular)'); a.setVial('nicu', 40);
+  assert.equal(a.text('r-drug-nicu'), '0.015 mL');
+  assert.match(a.text('warn-nicu'), /too small/);
+});
+
+test('GIR mix and advice', () => {
+  const a = loadApp();
+  a.weight(3); // 6 mg/kg/min at 10 mL/hr needs 10.8%: 2.7 mL D25 + 47.3 mL D10
+  a.gir({ tgt: 6, total: 240, extra: 0 });
+  assert.equal(a.text('gir-rate'), '10.0');
+  assert.equal(a.text('gir-reqconc'), '10.8');
+  assert.equal(a.text('gir-hvol'), '2.7 mL');
+  assert.equal(a.text('gir-lvol'), '47.3 mL');
+  a.gir({ tgt: 4 }); // needs 7.2%, weaker than D10
+  assert.equal(a.text('gir-hvol'), 'ERR');
+  assert.match(a.text('gir-err'), /weaker base fluid, reduce flow rate, or raise GIR/);
+  a.gir({ tgt: 20 }); // needs 36%, stronger than D25
+  assert.equal(a.text('gir-hvol'), 'ERR');
+  assert.match(a.text('gir-err'), /increase flow rate, or reduce GIR/);
+  a.gir({ tgt: 6, extra: -100 });
+  assert.match(a.text('gir-err'), /cannot be negative/);
+});
