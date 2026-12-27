@@ -219,9 +219,9 @@ test('the review copy labels every unverified drug', () => {
 
 test('approving one drug shows only that drug, with its source', () => {
   const a = loadApp({ edit: s => s.replace('const VERIFIED={',
-    'const VERIFIED={"Zinc":{source:"Test book p1",reviewer:"Tester",date:"2026-01-01"},') });
+    'const VERIFIED={"Ranitidine":{source:"Test book p1",reviewer:"Tester",date:"2026-01-01"},') });
   assert.ok(a.shown('tabbtn-formulary'));
-  assert.match(a.html('flist'), /Zinc<[\s\S]*Test book p1/);
+  assert.match(a.html('flist'), /Ranitidine<[\s\S]*Test book p1/);
   assert.ok(!a.html('flist').includes('Digoxin'));
 });
 
@@ -232,7 +232,7 @@ test('formulary entries are complete and approvals name a source', () => {
   for (const d of FORMULARY) {
     assert.ok(d.length === 10 && d.every(x => x.trim()), d[0]);
     // a book page for every dose, or a plain statement that none was found
-    assert.ok(/ed\. (p\d|card)/.test(d[7] + d[8]) || d[9].startsWith('DOSE NEEDED'), `${d[0]} has no source page`);
+    assert.ok(/ed\. (p\d|card)|^NTEP/.test(d[7] + d[8]) || d[9].startsWith('DOSE NEEDED'), `${d[0]} has no source page`);
   }
   for (const [name, v] of Object.entries(VERIFIED)) {
     assert.ok(names.includes(name), `${name} is not in the formulary`);
@@ -260,7 +260,7 @@ test('vancomycin and meropenem use the lower Meharban Singh dose in both tabs', 
 test('emergency doses the reviewer chose are the ones shown', () => {
   const { FORMULARY, VERIFIED } = loadApp();
   const row = n => FORMULARY.find(d => d[0] === n);
-  assert.equal(Object.keys(VERIFIED).length, 70);
+  assert.equal(Object.keys(VERIFIED).length, 102);
   assert.match(row('Dextrose 10% (bolus)')[3], /^IV 2 mL\/kg of 10% dextrose/);
   assert.match(row('Rocuronium')[4], /Infant IV 0\.5 mg\/kg\. 3 mo–14 y: 0\.6 mg\/kg/);
   assert.match(row('Adrenaline (cardiac arrest)')[4], /IV\/IO 0\.01 mg\/kg \(0\.1 mL\/kg of 0\.1 mg\/mL\)/);
@@ -282,4 +282,46 @@ test('infection and seizure cards keep the reviewed doses and warnings', () => {
   for (const n of ['Fluconazole', 'Cefepime', 'Linezolid', 'Metronidazole', 'Levofloxacin', 'Ciprofloxacin', 'Sodium Valproate', 'Colistin (colistimethate)'])
     assert.match(row(n)[6], /may undertreat/, n);
   assert.match(HTML, /name:"Ampicillin",dose:"[^"]*<\/span> 100 mg\/kg q8h<br>[^"]*<\/span> 75 mg\/kg q6h<br>/);
+});
+
+test('ward and outpatient cards keep the reviewed doses', () => {
+  const { FORMULARY, VERIFIED } = loadApp();
+  const row = n => FORMULARY.find(d => d[0] === n);
+  assert.match(row('Artesunate')[4], /<20 kg 3 mg\/kg\/dose; ≥20 kg 2\.4 mg\/kg\/dose/);
+  assert.match(row('Domperidone')[4], /0\.25 mg\/kg\/dose up to 3 times a day/);
+  assert.equal(row('Domperidone')[5], '30 mg/day');
+  assert.match(row('Dexamethasone')[4], /Hib meningitis: 0\.15 mg\/kg q6h × 2 d/);
+  assert.ok(HTML.includes('[Bacterial Meningitis]</span> 0.15 mg/kg q6h × 2 days'));
+  assert.equal(VERIFIED['Ranitidine'], undefined);
+  for (const n of ['Artesunate', 'Oral Rehydration Solution'])
+    assert.match(row(n)[6], /not from the two books/, n);
+  for (const n of ['Ipratropium (nebulised)', 'Lactulose', 'Folic Acid'])
+    assert.match(row(n)[6], /may undertreat/, n);
+});
+
+test('lumefantrine amounts all give the same dose, whatever the strength', () => {
+  const lines = loadApp().FORMULARY.find(d => d[0] === 'Artemether-Lumefantrine')[4].split('\n').slice(1);
+  assert.equal(lines.length, 4);
+  const count = x => ({ '½': 0.5, '1½': 1.5 }[x] ?? Number(x));
+  const seen = lines.map((line, i) => {
+    const target = Number(line.match(/kg: (\d+)\//)[1]);
+    assert.equal(target, 20 * (i + 1));
+    const tabs = [...line.matchAll(/(\S+) tabs? of (\d+)\//g)].map(m => count(m[1]) * m[2]);
+    const syrup = [...line.matchAll(/([\d.]+) mL of (\d+)\//g)].map(m => m[1] / 5 * m[2]);
+    for (const mg of [...tabs, ...syrup]) assert.equal(mg, target, line);
+    return tabs.length + syrup.length;
+  });
+  assert.deepEqual(seen, [4, 5, 4, 5]);
+});
+
+test('TB combination tablets match the NTEP weight bands', () => {
+  const { FORMULARY } = loadApp();
+  const child = n => FORMULARY.find(d => d[0] === n)[4];
+  const kids = child('Anti-TB Combination Tablets, children (NTEP)');
+  for (const line of ['4–7 kg: 1 HRZ + 1 E', '8–11 kg: 2 HRZ + 2 E', '12–15 kg: 3 HRZ + 3 E',
+    '16–24 kg: 4 HRZ + 4 E', '25–29 kg: 3 HRZ + 1 A + 3 E', '30–39 kg: 2 HRZ + 2 A + 2 E'])
+    assert.ok(kids.split('\n').includes(line), line);
+  const adult = child('Anti-TB Combination Tablets, adult strength (NTEP)');
+  for (const line of ['>39–49 kg: 3 tablets', '50–64 kg: 4 tablets', '65–75 kg: 5 tablets', '>75 kg: 6 tablets'])
+    assert.ok(adult.split('\n').includes(line), line);
 });
