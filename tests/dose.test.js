@@ -222,7 +222,11 @@ test('approving one drug shows only that drug, with its source', () => {
     'const VERIFIED={"Ranitidine":{source:"Test book p1",reviewer:"Tester",date:"2026-01-01"},') });
   assert.ok(a.shown('tabbtn-formulary'));
   assert.match(a.html('flist'), /Ranitidine<[\s\S]*Test book p1/);
-  assert.ok(!a.html('flist').includes('Digoxin'));
+  const hidden = a.FORMULARY.map(d => d[0]).filter(n => !a.VERIFIED[n]);
+  assert.ok(hidden.length > 0);
+  const shown = [...a.html('flist').matchAll(/<span>\d+\. ([^<]*)<\/span>/g)].map(m => m[1]);
+  assert.equal(shown.length, Object.keys(a.VERIFIED).length);
+  for (const n of hidden) assert.ok(!shown.includes(n), `${n} is not approved but is shown`);
 });
 
 test('formulary entries are complete and approvals name a source', () => {
@@ -260,7 +264,7 @@ test('vancomycin and meropenem use the lower Meharban Singh dose in both tabs', 
 test('emergency doses the reviewer chose are the ones shown', () => {
   const { FORMULARY, VERIFIED } = loadApp();
   const row = n => FORMULARY.find(d => d[0] === n);
-  assert.equal(Object.keys(VERIFIED).length, 102);
+  assert.equal(Object.keys(VERIFIED).length, 128);
   assert.match(row('Dextrose 10% (bolus)')[3], /^IV 2 mL\/kg of 10% dextrose/);
   assert.match(row('Rocuronium')[4], /Infant IV 0\.5 mg\/kg\. 3 mo–14 y: 0\.6 mg\/kg/);
   assert.match(row('Adrenaline (cardiac arrest)')[4], /IV\/IO 0\.01 mg\/kg \(0\.1 mL\/kg of 0\.1 mg\/mL\)/);
@@ -330,4 +334,19 @@ test('Drug Ref gives IV potassium at 0.5 mEq/kg/hr, not 1', () => {
   assert.ok(HTML.includes('0.5–1 mEq/kg at 0.5 mEq/kg/hr (over 1–2h)'));
   assert.ok(!HTML.includes('mEq/kg over 1h'));
   assert.ok(HTML.includes('1 mEq/kg/hr, critical cases only'));
+});
+
+test('heart and kidney cards keep the reviewed limits', () => {
+  const { FORMULARY } = loadApp();
+  const row = n => FORMULARY.find(d => d[0] === n);
+  assert.match(row('Digoxin')[3], /^MICROGRAMS/);
+  assert.match(row('Digoxin')[4], /^MICROGRAMS/);
+  assert.match(row('Digoxin')[5], /In any one day: 250 micrograms PO or 200 micrograms IV/);
+  assert.match(row('Metoprolol')[4], /IV 0\.1 mg\/kg over 1–2 min, may repeat ONCE/);
+  assert.match(row('Nifedipine')[4], /^Slow-release tablets only/);
+  assert.match(row('Verapamil')[4], /^Not under 2 y/);
+  assert.match(row('Carvedilol')[6], /^Cardiologist only/);
+  assert.match(row('Hydralazine')[5], /^IV\/IM 20 mg\/dose/);
+  assert.ok(!row('Clonidine').slice(3, 7).join().includes('intranasal'));
+  assert.match(row('Potassium Chloride')[4], /0\.5–1 mEq\/kg at 0\.5 mEq\/kg\/h over 1–2 h/);
 });
