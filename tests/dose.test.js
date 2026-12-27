@@ -325,3 +325,9 @@ test('TB combination tablets match the NTEP weight bands', () => {
   for (const line of ['>39–49 kg: 3 tablets', '50–64 kg: 4 tablets', '65–75 kg: 5 tablets', '>75 kg: 6 tablets'])
     assert.ok(adult.split('\n').includes(line), line);
 });
+
+test('Drug Ref gives IV potassium at 0.5 mEq/kg/hr, not 1', () => {
+  assert.ok(HTML.includes('0.5–1 mEq/kg at 0.5 mEq/kg/hr (over 1–2h)'));
+  assert.ok(!HTML.includes('mEq/kg over 1h'));
+  assert.ok(HTML.includes('1 mEq/kg/hr, critical cases only'));
+});
