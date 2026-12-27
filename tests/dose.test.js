@@ -260,7 +260,7 @@ test('vancomycin and meropenem use the lower Meharban Singh dose in both tabs', 
 test('emergency doses the reviewer chose are the ones shown', () => {
   const { FORMULARY, VERIFIED } = loadApp();
   const row = n => FORMULARY.find(d => d[0] === n);
-  assert.equal(Object.keys(VERIFIED).length, 94);
+  assert.equal(Object.keys(VERIFIED).length, 102);
   assert.match(row('Dextrose 10% (bolus)')[3], /^IV 2 mL\/kg of 10% dextrose/);
   assert.match(row('Rocuronium')[4], /Infant IV 0\.5 mg\/kg\. 3 mo–14 y: 0\.6 mg\/kg/);
   assert.match(row('Adrenaline (cardiac arrest)')[4], /IV\/IO 0\.01 mg\/kg \(0\.1 mL\/kg of 0\.1 mg\/mL\)/);
@@ -312,4 +312,16 @@ test('lumefantrine amounts all give the same dose, whatever the strength', () =>
     return tabs.length + syrup.length;
   });
   assert.deepEqual(seen, [4, 5, 4, 5]);
+});
+
+test('TB combination tablets match the NTEP weight bands', () => {
+  const { FORMULARY } = loadApp();
+  const child = n => FORMULARY.find(d => d[0] === n)[4];
+  const kids = child('Anti-TB Combination Tablets, children (NTEP)');
+  for (const line of ['4–7 kg: 1 HRZ + 1 E', '8–11 kg: 2 HRZ + 2 E', '12–15 kg: 3 HRZ + 3 E',
+    '16–24 kg: 4 HRZ + 4 E', '25–29 kg: 3 HRZ + 1 A + 3 E', '30–39 kg: 2 HRZ + 2 A + 2 E'])
+    assert.ok(kids.split('\n').includes(line), line);
+  const adult = child('Anti-TB Combination Tablets, adult strength (NTEP)');
+  for (const line of ['>39–49 kg: 3 tablets', '50–64 kg: 4 tablets', '65–75 kg: 5 tablets', '>75 kg: 6 tablets'])
+    assert.ok(adult.split('\n').includes(line), line);
 });
