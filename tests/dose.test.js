@@ -260,7 +260,7 @@ test('vancomycin and meropenem use the lower Meharban Singh dose in both tabs', 
 test('emergency doses the reviewer chose are the ones shown', () => {
   const { FORMULARY, VERIFIED } = loadApp();
   const row = n => FORMULARY.find(d => d[0] === n);
-  assert.equal(Object.keys(VERIFIED).length, 44);
+  assert.equal(Object.keys(VERIFIED).length, 70);
   assert.match(row('Dextrose 10% (bolus)')[3], /^IV 2 mL\/kg of 10% dextrose/);
   assert.match(row('Rocuronium')[4], /Infant IV 0\.5 mg\/kg\. 3 mo–14 y: 0\.6 mg\/kg/);
   assert.match(row('Adrenaline (cardiac arrest)')[4], /IV\/IO 0\.01 mg\/kg \(0\.1 mL\/kg of 0\.1 mg\/mL\)/);
@@ -271,4 +271,15 @@ test('emergency doses the reviewer chose are the ones shown', () => {
   assert.equal(row('Dopamine (infusion)')[5], '20 micrograms/kg/min');
   assert.match(row('Vasopressin (infusion)')[4], /0\.00017–0\.002 units\/kg\/min/);
   assert.ok(HTML.includes('Naloxone: full reversal 0.1 mg/kg (max 2 mg)'));
+});
+
+test('infection and seizure cards keep the reviewed doses and warnings', () => {
+  const { FORMULARY } = loadApp();
+  const row = n => FORMULARY.find(d => d[0] === n);
+  assert.match(row('Diazepam')[4], /IV 0\.2–0\.5 mg\/kg\/dose, start at 0\.2 mg\/kg/);
+  assert.match(row('Diazepam')[5], /<5 y 5 mg, ≥5 y 10 mg/);
+  assert.match(row('Aciclovir')[3], /≥34 wk PMA 20 mg\/kg q8h/);
+  for (const n of ['Fluconazole', 'Cefepime', 'Linezolid', 'Metronidazole', 'Levofloxacin', 'Ciprofloxacin', 'Sodium Valproate', 'Colistin (colistimethate)'])
+    assert.match(row(n)[6], /may undertreat/, n);
+  assert.match(HTML, /name:"Ampicillin",dose:"[^"]*<\/span> 100 mg\/kg q8h<br>[^"]*<\/span> 75 mg\/kg q6h<br>/);
 });
