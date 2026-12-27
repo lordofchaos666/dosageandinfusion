@@ -264,7 +264,7 @@ test('vancomycin and meropenem use the lower Meharban Singh dose in both tabs', 
 test('emergency doses the reviewer chose are the ones shown', () => {
   const { FORMULARY, VERIFIED } = loadApp();
   const row = n => FORMULARY.find(d => d[0] === n);
-  assert.equal(Object.keys(VERIFIED).length, 128);
+  assert.equal(Object.keys(VERIFIED).length, 154);
   assert.match(row('Dextrose 10% (bolus)')[3], /^IV 2 mL\/kg of 10% dextrose/);
   assert.match(row('Rocuronium')[4], /Infant IV 0\.5 mg\/kg\. 3 mo–14 y: 0\.6 mg\/kg/);
   assert.match(row('Adrenaline (cardiac arrest)')[4], /IV\/IO 0\.01 mg\/kg \(0\.1 mL\/kg of 0\.1 mg\/mL\)/);
@@ -349,4 +349,23 @@ test('heart and kidney cards keep the reviewed limits', () => {
   assert.match(row('Hydralazine')[5], /^IV\/IM 20 mg\/dose/);
   assert.ok(!row('Clonidine').slice(3, 7).join().includes('intranasal'));
   assert.match(row('Potassium Chloride')[4], /0\.5–1 mEq\/kg at 0\.5 mEq\/kg\/h over 1–2 h/);
+});
+
+test('infection cards keep the reviewed doses and warnings', () => {
+  const { FORMULARY } = loadApp();
+  const row = n => FORMULARY.find(d => d[0] === n);
+  assert.match(row('Benzathine Penicillin')[6], /^NEVER IV/);
+  assert.match(row('Amphotericin B (conventional)')[4], /start 0\.25 mg\/kg\/day/);
+  assert.match(row('Amphotericin B (conventional)')[5], /^1 mg\/kg\/day/);
+  assert.match(row('Amphotericin B (conventional)')[6], /^NEVER give at the liposomal dose/);
+  assert.match(row('Amphotericin B (liposomal)')[4], /Fungal infection: 1–5 mg\/kg q24h/);
+  assert.match(row('Amphotericin B (liposomal)')[6], /below 3 mg\/kg may fail/);
+  assert.match(row('Voriconazole')[4], /≥2 y: IV 6 mg\/kg q12h × 2 doses, then 4 mg\/kg q12h/);
+  assert.match(row('Voriconazole')[6], /about HALF the usual child dose/);
+  assert.match(row('Nevirapine')[3], /ONCE daily/);
+  assert.match(row('Primaquine')[4], /0\.25 mg\/kg once daily × 14 d/);
+  assert.match(row('Primaquine')[6], /^Test G6PD first/);
+  assert.match(row('Valganciclovir')[4], /Prevention once daily; treatment q12h/);
+  assert.ok(!row('Ganciclovir').slice(3, 7).join().includes('30 mg'));
+  assert.match(row('Oseltamivir')[4], /not over 12 mg \(<3 mo\), 20 mg \(3–5 mo\), 25 mg \(6–11 mo\)/);
 });
