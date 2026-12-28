@@ -369,3 +369,8 @@ test('infection cards keep the reviewed doses and warnings', () => {
   assert.ok(!row('Ganciclovir').slice(3, 7).join().includes('30 mg'));
   assert.match(row('Oseltamivir')[4], /not over 12 mg \(<3 mo\), 20 mg \(3–5 mo\), 25 mg \(6–11 mo\)/);
 });
+
+test('insulin note adds dextrose in DKA only once glucose is under 300', () => {
+  assert.ok(!HTML.includes('ALWAYS run dextrose simultaneously'));
+  assert.ok(HTML.includes('Hyperkalaemia: give with dextrose. DKA: add dextrose once glucose is under 300 mg/dL'));
+});
